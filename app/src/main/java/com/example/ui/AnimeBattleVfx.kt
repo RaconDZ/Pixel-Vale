@@ -62,10 +62,22 @@ object AnimeBattleArt {
         val drawWidth = drawHeight * sprite.width.toFloat() / sprite.height.toFloat()
         val dstOffset = IntOffset((center.x - drawWidth * 0.5f).roundToInt(), (center.y - drawHeight * 0.5f).roundToInt())
         val dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1))
-        drawImage(sprite, dstOffset, dstSize, alpha = alpha, filterQuality = FilterQuality.None)
+        drawImage(
+            image = sprite,
+            dstOffset = dstOffset,
+            dstSize = dstSize,
+            alpha = alpha,
+            filterQuality = FilterQuality.None
+        )
         if (hitFlashAlpha > 0.05f) {
-            drawImage(sprite, dstOffset, dstSize, alpha = hitFlashAlpha.coerceIn(0f, 0.85f),
-                colorFilter = ColorFilter.tint(Color.White), filterQuality = FilterQuality.None)
+            drawImage(
+                image = sprite,
+                dstOffset = dstOffset,
+                dstSize = dstSize,
+                alpha = hitFlashAlpha.coerceIn(0f, 0.85f),
+                colorFilter = ColorFilter.tint(Color.White),
+                filterQuality = FilterQuality.None
+            )
         }
     }
 
