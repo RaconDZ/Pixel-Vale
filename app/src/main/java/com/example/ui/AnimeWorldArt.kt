@@ -410,9 +410,10 @@ object AnimeWorldArt {
     ) {
         val poseTime = if (motionMode == HeroMotionMode.IDLE) worldTimeSec else animationTimeSec
         val pose = PlayerAnimationFrames.pose(motionMode, poseTime, tilePx)
-        // Always render the actual directional animation frame. The old male class portrait
-        // was a single static bitmap and bypassed every walk/run frame generated below.
-        val image = AnimePixelBuilder.overworldHero(
+        // Preserve the hand-authored class artwork whenever it is available.
+        // Procedural frames are only a fallback; they must never replace the illustrated hero.
+        val useClassSprite = gender.equals("Male", ignoreCase = true) && maleClassSprite != null
+        val animatedFrame = if (useClassSprite) null else AnimePixelBuilder.overworldHero(
             direction = facing,
             motionMode = motionMode,
             frame = pose.frameIndex,
@@ -424,15 +425,24 @@ object AnimeWorldArt {
             hairColor = hairColor,
             eyeColor = eyeColor
         )
-        val hopY = pose.hopOffset
+        val image = if (useClassSprite) maleClassSprite!! else animatedFrame!!
+        val hopY = if (useClassSprite) 0f else pose.hopOffset
         drawSoftShadow(topLeft, tilePx, (0.64f - (hopY / tilePx) * 0.45f).coerceAtLeast(0.42f))
-        val drawHeight = tilePx * 1.22f
+        val drawHeight = tilePx * if (useClassSprite) 1.58f else 1.22f
         val bottom = topLeft.y + tilePx * 1.04f - hopY
         val drawWidth = drawHeight * image.width.toFloat() / image.height.toFloat()
         val left = topLeft.x + (tilePx - drawWidth) * 0.5f
         val dst = IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt())
         val dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1))
-        drawImage(image = image, dstOffset = dst, dstSize = dstSize, filterQuality = FilterQuality.None)
+        if (useClassSprite && facing == Direction.LEFT) {
+            withTransform({
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(topLeft.x + tilePx * 0.5f, bottom - drawHeight * 0.5f))
+            }) {
+                drawImage(image = image, dstOffset = dst, dstSize = dstSize, filterQuality = FilterQuality.None)
+            }
+        } else {
+            drawImage(image = image, dstOffset = dst, dstSize = dstSize, filterQuality = FilterQuality.None)
+        }
         if (classTier >= 2) {
             val auraCol = if (classTier >= 3) Color(0xFFF472B6) else Color(0xFFFDE047)
             val orbitX = topLeft.x + tilePx * 0.5f + cos(worldTimeSec * 3.2f) * tilePx * 0.42f

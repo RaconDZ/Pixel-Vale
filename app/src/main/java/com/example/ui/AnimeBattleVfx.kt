@@ -60,8 +60,10 @@ object AnimeBattleArt {
         // frames and 12 fps run frames instead of the old slow, almost static cycle.
         val framesPerSecond = if (pose == "run") 12f else 8f
         val frame = (idlePhase * 2.2f * framesPerSecond).toInt() % frameCount
-        // The class portrait is a static bitmap, not an animation sheet.
-        val sprite = AnimePixelBuilder.battleHeroSprite(
+        // Keep the authored class illustration as the source of truth. Procedural
+        // pixel sprites are a fallback only when no class artwork is available.
+        val useClassSprite = gender.equals("Male", ignoreCase = true) && classSprite != null
+        val sprite = if (useClassSprite) classSprite!! else AnimePixelBuilder.battleHeroSprite(
             pose, heroClass, classTier, weaponStyle, frame, gender, hairStyle, hairColor, eyeColor
         )
         if (alpha > 0.9f) {
@@ -83,22 +85,24 @@ object AnimeBattleArt {
             isWindupDash -> -unitSize * 0.025f
             else -> sin(phase) * unitSize * 0.012f
         }
-        val bodyTilt = when {
+        // Never wobble/tilt the full illustrated class sprite. Keep that artwork
+        // stable until genuine frame sheets are connected to its animation states.
+        val bodyTilt = if (useClassSprite) 0f else when {
             isHurt -> -7f * hitFlashAlpha.coerceIn(0f, 1f)
             isDefending || stance == HeroBattleStance.GUARD_PARRY -> -3f
             isAttackPose -> 5f
             isWindupDash -> 3f
             else -> sin(phase) * 0.8f
         }
-        val bodyScaleX = if (isAttackPose) 1.045f else 1f
-        val bodyScaleY = when {
+        val bodyScaleX = if (!useClassSprite && isAttackPose) 1.045f else 1f
+        val bodyScaleY = if (useClassSprite) 1f else when {
             isHurt -> 0.97f
             isAttackPose -> 0.96f
             else -> 1f + sin(phase) * 0.008f
         }
         val bodyPivot = Offset(center.x, center.y + unitSize * 0.20f)
         withTransform({
-            translate(left = if (isAttackPose) unitSize * 0.075f else 0f, top = bodyBob)
+            translate(left = if (!useClassSprite && isAttackPose) unitSize * 0.075f else 0f, top = if (useClassSprite) 0f else bodyBob)
             rotate(bodyTilt, pivot = bodyPivot)
             scale(scaleX = bodyScaleX, scaleY = bodyScaleY, pivot = bodyPivot)
         }) {
