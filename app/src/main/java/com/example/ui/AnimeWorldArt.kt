@@ -415,19 +415,23 @@ object AnimeWorldArt {
             gender, hairStyle, hairColor, eyeColor
         )
         val hopY = pose.hopOffset
+        val wholeMotion = if (useClassSprite) wholeSpriteMotion(motionMode, pose, poseTime) else null
         drawSoftShadow(topLeft, tilePx, (0.64f - (hopY / tilePx) * 0.45f).coerceAtLeast(0.42f))
-        // Render the full illustrated class sprite; the previous 16px atlas collapsed
-        // the hero into a tiny silhouette. Female heroes keep their class-aware animator.
+        // Keep the illustrated class artwork as one intact sprite. Whole-body transforms
+        // replace split-limb rotation so the hero cannot appear to snap apart.
         val drawHeight = tilePx * if (useClassSprite) 1.58f else 1.22f
-        val bottom = topLeft.y + tilePx * 1.04f - hopY
+        val bottom = topLeft.y + tilePx * 1.04f - hopY - (wholeMotion?.bobOffset ?: 0f)
         val image = if (useClassSprite) maleClassSprite!! else sprite!!
         val drawWidth = drawHeight * image.width.toFloat() / image.height.toFloat()
         val left = topLeft.x + (tilePx - drawWidth) * 0.5f
         val dst = IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt())
         val dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1))
-        if (useClassSprite && facing == Direction.LEFT) {
+        if (useClassSprite) {
+            val pivot = Offset(topLeft.x + tilePx * 0.5f, bottom - drawHeight * 0.5f)
             withTransform({
-                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(topLeft.x + tilePx * 0.5f, bottom - drawHeight * 0.5f))
+                if (facing == Direction.LEFT) scale(scaleX = -1f, scaleY = 1f, pivot = pivot)
+                rotate(wholeMotion!!.tiltDegrees, pivot = pivot)
+                scale(scaleX = wholeMotion.scaleX, scaleY = wholeMotion.scaleY, pivot = pivot)
             }) {
                 drawImage(image = image, dstOffset = dst, dstSize = dstSize, filterQuality = FilterQuality.None)
             }

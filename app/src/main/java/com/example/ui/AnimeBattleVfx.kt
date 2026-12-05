@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
@@ -73,22 +74,41 @@ object AnimeBattleArt {
         val drawWidth = drawHeight * sprite.width.toFloat() / sprite.height.toFloat()
         val dstOffset = IntOffset((center.x - drawWidth * 0.5f).roundToInt(), (center.y - drawHeight * 0.5f).roundToInt())
         val dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1))
-        drawImage(
-            image = sprite,
-            dstOffset = dstOffset,
-            dstSize = dstSize,
-            alpha = alpha,
-            filterQuality = FilterQuality.None
-        )
-        if (hitFlashAlpha > 0.05f) {
-            drawImage(
-                image = sprite,
-                dstOffset = dstOffset,
-                dstSize = dstSize,
-                alpha = hitFlashAlpha.coerceIn(0f, 0.85f),
-                colorFilter = ColorFilter.tint(Color.White),
-                filterQuality = FilterQuality.None
-            )
+        // Animate the complete class illustration as a single layer; no detached limbs.
+        val phase = idlePhase * 2f * PI.toFloat()
+        val bodyBob = when {
+            isHurt -> 0f
+            isAttackPose -> -unitSize * 0.045f
+            isWindupDash -> -unitSize * 0.025f
+            else -> sin(phase) * unitSize * 0.012f
+        }
+        val bodyTilt = when {
+            isHurt -> -7f * hitFlashAlpha.coerceIn(0f, 1f)
+            isDefending || stance == HeroBattleStance.GUARD_PARRY -> -3f
+            isAttackPose -> 5f
+            isWindupDash -> 3f
+            else -> sin(phase) * 0.8f
+        }
+        val bodyScaleX = if (isAttackPose) 1.045f else 1f
+        val bodyScaleY = when {
+            isHurt -> 0.97f
+            isAttackPose -> 0.96f
+            else -> 1f + sin(phase) * 0.008f
+        }
+        val bodyPivot = Offset(center.x, center.y + unitSize * 0.20f)
+        withTransform({
+            translate(left = if (isAttackPose) unitSize * 0.075f else 0f, top = bodyBob)
+            rotate(bodyTilt, pivot = bodyPivot)
+            scale(scaleX = bodyScaleX, scaleY = bodyScaleY, pivot = bodyPivot)
+        }) {
+            drawImage(image = sprite, dstOffset = dstOffset, dstSize = dstSize, alpha = alpha, filterQuality = FilterQuality.None)
+            if (hitFlashAlpha > 0.05f) {
+                drawImage(
+                    image = sprite, dstOffset = dstOffset, dstSize = dstSize,
+                    alpha = hitFlashAlpha.coerceIn(0f, 0.85f),
+                    colorFilter = ColorFilter.tint(Color.White), filterQuality = FilterQuality.None
+                )
+            }
         }
     }
 

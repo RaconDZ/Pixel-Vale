@@ -43,3 +43,31 @@ object PlayerAnimationFrames {
         }
     }
 }
+
+/** Whole-sprite motion keeps illustrated class art intact while adding readable movement. */
+data class HeroSpriteMotion(
+    val bobOffset: Float,
+    val tiltDegrees: Float,
+    val scaleX: Float,
+    val scaleY: Float
+)
+
+fun wholeSpriteMotion(mode: HeroMotionMode, pose: PlayerAnimationPose, elapsedSec: Float): HeroSpriteMotion {
+    val t = if (elapsedSec.isFinite()) elapsedSec.coerceAtLeast(0f) else 0f
+    return when (mode) {
+        HeroMotionMode.IDLE -> {
+            val breath = sin(t * 2.4f)
+            HeroSpriteMotion(breath * 1.1f, sin(t * 1.2f) * 0.6f, 1f, 1f + breath * 0.012f)
+        }
+        HeroMotionMode.WALK -> {
+            val stride = sin(pose.stridePhase * 1.6f)
+            val lift = abs(stride)
+            HeroSpriteMotion(lift * 1.7f, stride * 2.1f, 1f + lift * 0.012f, 1f - lift * 0.008f)
+        }
+        HeroMotionMode.RUN -> {
+            val stride = sin(pose.stridePhase * 2.2f)
+            val lift = abs(stride)
+            HeroSpriteMotion(lift * 3.2f, stride * 4f, 1f + lift * 0.022f, 1f - lift * 0.016f)
+        }
+    }
+}

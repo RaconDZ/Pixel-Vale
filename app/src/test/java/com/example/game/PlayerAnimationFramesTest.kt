@@ -45,4 +45,22 @@ class PlayerAnimationFramesTest {
         assertEquals(0f, invalid.hopOffset, 0f)
         assertEquals(0, invalid.frameIndex)
     }
+    @Test
+    fun wholeSpriteMotionKeepsBodyIntactAndAddsMovement() {
+        val idlePose = PlayerAnimationFrames.pose(HeroMotionMode.IDLE, 0.5f, 48f)
+        val walkPose = PlayerAnimationFrames.pose(HeroMotionMode.WALK, 0.5f, 48f)
+        val runPose = PlayerAnimationFrames.pose(HeroMotionMode.RUN, 0.5f, 48f)
+        val idle = wholeSpriteMotion(HeroMotionMode.IDLE, idlePose, 0.5f)
+        val walk = wholeSpriteMotion(HeroMotionMode.WALK, walkPose, 0.5f)
+        val run = wholeSpriteMotion(HeroMotionMode.RUN, runPose, 0.5f)
+
+        assertEquals(1f, idle.scaleX, 0.001f)
+        assertTrue(walk.bobOffset >= 0f)
+        assertTrue(run.bobOffset >= 0f)
+        assertTrue(kotlin.math.abs(run.tiltDegrees) >= kotlin.math.abs(walk.tiltDegrees))
+        listOf(idle, walk, run).forEach { motion ->
+            assertTrue(motion.scaleX in 0.97f..1.03f)
+            assertTrue(motion.scaleY in 0.97f..1.03f)
+        }
+    }
 }
