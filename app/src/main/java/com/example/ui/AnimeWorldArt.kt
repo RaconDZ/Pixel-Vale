@@ -28,6 +28,7 @@ import com.example.game.HeroMotionMode
 import com.example.game.MapDefinition
 import com.example.game.NpcRole
 import com.example.game.OriginalHeroAnimator
+import com.example.game.PlayerAnimationFrames
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
@@ -403,19 +404,20 @@ object AnimeWorldArt {
         heroBmp: ImageBitmap?,
         classTier: Int,
         motionMode: HeroMotionMode,
-        stridePhase: Float,
-        timeSec: Float,
+        animationTimeSec: Float,
+        worldTimeSec: Float,
         race: String = "Human",
         hairColor: String = "Raven Black",
         eyeColor: String = "Emerald Green",
         faceFeature: String = "None",
         outfitStyle: String = "Adventurer Tunic"
     ) {
-        val hopY = when (motionMode) {
-            HeroMotionMode.IDLE -> 0f
-            HeroMotionMode.WALK -> abs(sin(stridePhase)) * (tilePx * 0.032f)
-            HeroMotionMode.RUN -> abs(sin(stridePhase * 1.25f)) * (tilePx * 0.055f)
-        }
+        val animationPose = PlayerAnimationFrames.pose(
+            mode = motionMode,
+            elapsedSec = animationTimeSec,
+            tilePx = tilePx
+        )
+        val hopY = animationPose.hopOffset
 
         drawSoftShadow(
             topLeft = topLeft,
@@ -431,8 +433,8 @@ object AnimeWorldArt {
                 sizePx = tilePx * 1.22f,
                 facing = facing,
                 motionMode = motionMode,
-                stridePhase = stridePhase,
-                timeSec = timeSec,
+                stridePhase = animationPose.stridePhase,
+                timeSec = worldTimeSec,
                 race = race,
                 hairColor = hairColor,
                 eyeColor = eyeColor,
@@ -444,8 +446,8 @@ object AnimeWorldArt {
         // Subtle starlight evolution crest motes when Hero has evolved (Tier 2 or Tier 3)
         if (classTier >= 2) {
             val auraCol = if (classTier >= 3) Color(0xFFF472B6) else Color(0xFFFDE047)
-            val orbitX = topLeft.x + tilePx * 0.5f + cos(timeSec * 3.2f) * tilePx * 0.42f
-            val orbitY = topLeft.y + tilePx * 0.5f + sin(timeSec * 3.2f) * tilePx * 0.14f
+            val orbitX = topLeft.x + tilePx * 0.5f + cos(worldTimeSec * 3.2f) * tilePx * 0.42f
+            val orbitY = topLeft.y + tilePx * 0.5f + sin(worldTimeSec * 3.2f) * tilePx * 0.14f
             val sz = (tilePx * 0.09f).coerceAtLeast(3f)
             drawRect(color = auraCol.copy(alpha = 0.85f), topLeft = Offset(orbitX, orbitY), size = Size(sz, sz))
         }

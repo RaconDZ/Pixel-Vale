@@ -203,7 +203,7 @@ fun WorldScreen(
     var joyVecX by remember { mutableFloatStateOf(0f) }
     var joyVecY by remember { mutableFloatStateOf(0f) }
     var tapTarget by remember(slot.id, slot.mapId) { mutableStateOf<Pair<Float, Float>?>(null) }
-    var strideAccum by remember { mutableFloatStateOf(0f) }
+    var movementAnimationTimeSec by remember(slot.id, slot.mapId) { mutableFloatStateOf(0f) }
     var motionModeState by remember { mutableStateOf(HeroMotionMode.IDLE) }
     var dustPuffs by remember(slot.id, slot.mapId) { mutableStateOf<List<RunDustPuff>>(emptyList()) }
     var lastDustSpawnSec by remember { mutableFloatStateOf(0f) }
@@ -327,8 +327,7 @@ fun WorldScreen(
                             if (moved > 0.001f) {
                                 motionModeState = desiredMode
                                 blockedFrames = 0
-                                val cadence = if (desiredMode == HeroMotionMode.RUN) 9.8f else 7.2f
-                                strideAccum += moved * cadence
+                                movementAnimationTimeSec += dt
                                 if (desiredMode == HeroMotionMode.RUN && (timeSec - lastDustSpawnSec) >= 0.11f) {
                                     lastDustSpawnSec = timeSec
                                     dustPuffs = (dustPuffs + RunDustPuff(heroFloatX, heroFloatY, timeSec)).takeLast(8)
@@ -645,7 +644,7 @@ fun WorldScreen(
                 val heroX = heroFloatX
                 val heroY = heroFloatY
                 val activeMotionMode = motionModeState
-                val activeStride = strideAccum
+                val activeAnimationTime = movementAnimationTimeSec
 
                 val currentContext = LocalContext.current
                 val overworldHeroBmp = heroChibiSprite(currentContext, slot.heroClassEnum())
@@ -762,8 +761,8 @@ fun WorldScreen(
                                 heroBmp = overworldHeroBmp,
                                 classTier = slot.classTier.toInt(),
                                 motionMode = activeMotionMode,
-                                stridePhase = activeStride,
-                                timeSec = timeSec,
+                                animationTimeSec = activeAnimationTime,
+                                worldTimeSec = timeSec,
                                 race = slot.race,
                                 hairColor = slot.hairColor,
                                 eyeColor = slot.eyeColor,
