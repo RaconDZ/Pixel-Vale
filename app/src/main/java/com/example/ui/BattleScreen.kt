@@ -192,15 +192,21 @@ fun BattleScreen(
             else -> TimingGrade.NONE
         }
         pendingTimedAction = null
-        if (grade == TimingGrade.PERFECT) {
-            val title = when (action) {
-                PendingTimedAction.BasicStrike -> "PERFECT CRITICAL!"
-                is PendingTimedAction.SkillCast -> "${action.skill.name.uppercase()} (CRIT!)"
+        val isCritical = grade == TimingGrade.PERFECT
+        val isHighDamageSpecial = action is PendingTimedAction.SkillCast &&
+            !action.skill.isHeal && action.skill.powerMultiplier >= 2.5f
+        // Cinematic portrait cut-ins are reserved for true criticals and high-impact specials.
+        if (isCritical || isHighDamageSpecial) {
+            val title = when {
+                isCritical && action is PendingTimedAction.BasicStrike -> "PERFECT CRITICAL!"
+                isCritical && action is PendingTimedAction.SkillCast -> "${action.skill.name.uppercase()} (CRIT!)"
+                action is PendingTimedAction.SkillCast -> action.skill.name.uppercase()
+                else -> "CRITICAL!"
             }
             activeCutIn = BattleCutInEvent(
                 abilityName = title,
-                subtitle = "TIMED PRECISION STRIKE",
-                themeColor = SunlitGold
+                subtitle = if (isCritical) "TIMED PRECISION STRIKE" else "HIGH-IMPACT SPECIAL",
+                themeColor = if (isCritical) SunlitGold else MysticViolet
             )
         }
         when (action) {
@@ -908,18 +914,8 @@ fun BattleScreen(
                                                     onClick = {
                                                         activeTab = BattleCommandTab.MAIN
                                                         if (skill.isHeal) {
-                                                            activeCutIn = BattleCutInEvent(
-                                                                abilityName = skill.name.uppercase(),
-                                                                subtitle = "RECOVERY ART • ${skill.mpCost} MP",
-                                                                themeColor = EmeraldHp
-                                                            )
                                                             onSkill(skill, TimingGrade.NONE)
                                                         } else {
-                                                            activeCutIn = BattleCutInEvent(
-                                                                abilityName = skill.name.uppercase(),
-                                                                subtitle = "${skill.powerMultiplier}x IMPACT • ${skill.mpCost} MP",
-                                                                themeColor = btnColor
-                                                            )
                                                             pendingTimedAction = PendingTimedAction.SkillCast(skill)
                                                         }
                                                     },
