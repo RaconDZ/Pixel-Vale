@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,7 +24,6 @@ import com.example.audio.RpgAudioEngine
 import com.example.data.LocalSaveSlotRepository
 import com.example.data.MapZone
 import com.example.data.SaveSlotRepository
-import com.example.ui.AuthScreen
 import com.example.ui.BattleScreen
 import com.example.ui.ClassEvolutionCeremonyOverlay
 import com.example.ui.CutsceneTheaterOverlay
@@ -37,9 +35,6 @@ import com.example.ui.WorldScreen
 import com.example.ui.theme.PixelValeTheme
 import com.example.viewmodel.GameViewModel
 import com.example.viewmodel.ScreenMode
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
@@ -58,8 +53,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppContent() {
     var introCompleted by remember { mutableStateOf(false) }
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var isGuestMode by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -76,19 +69,6 @@ fun AppContent() {
         }
     }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-            if (auth.currentUser != null) {
-                isGuestMode = false
-            }
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose {
-            Firebase.auth.removeAuthStateListener(listener)
-        }
-    }
-
     if (!introCompleted) {
         LaunchedEffect(Unit) {
             RpgAudioEngine.setTheme(BgmTheme.TITLE)
@@ -99,43 +79,14 @@ fun AppContent() {
         return
     }
 
-    val user = currentUser
-    when {
-        user != null -> {
-            key(user.uid) {
-                PixelValeApp(
-                    sessionKey = user.uid,
-                    isGuestMode = false,
-                    onRequestSignIn = {},
-                    onReplayIntro = { introCompleted = false }
-                )
-            }
-        }
-        isGuestMode -> {
-            key("guest_local") {
-                PixelValeApp(
-                    sessionKey = "guest_local",
-                    isGuestMode = true,
-                    onRequestSignIn = { isGuestMode = false },
-                    onReplayIntro = { introCompleted = false }
-                )
-            }
-        }
-        else -> {
-            LaunchedEffect(Unit) {
-                RpgAudioEngine.setTheme(BgmTheme.TITLE)
-            }
-            AuthScreen(
-                onAuthSuccess = {
-                    currentUser = Firebase.auth.currentUser
-                    isGuestMode = false
-                },
-                onSkipSignIn = {
-                    isGuestMode = true
-                }
-            )
-        }
-    }
+    // Firebase credentials are not included in this repository snapshot.
+    // Start directly in local guest mode so the game remains fully playable offline.
+    PixelValeApp(
+        sessionKey = "guest_local",
+        isGuestMode = true,
+        onRequestSignIn = {},
+        onReplayIntro = { introCompleted = false }
+    )
 }
 
 @Composable

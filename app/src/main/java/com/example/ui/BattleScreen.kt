@@ -146,6 +146,7 @@ fun BattleScreen(
     var pendingTimedAction by remember(battle.turnNumber, battle.isHeroTurn) {
         mutableStateOf<PendingTimedAction?>(null)
     }
+    var activeCutIn by remember { mutableStateOf<BattleCutInEvent?>(null) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "anime_idle")
     val idlePhase by infiniteTransition.animateFloat(
@@ -912,7 +913,7 @@ fun BattleScreen(
                                                         } else {
                                                             activeCutIn = BattleCutInEvent(
                                                                 abilityName = skill.name.uppercase(),
-                                                                subtitle = "${skill.damageMultiplier}x IMPACT • ${skill.mpCost} MP",
+                                                                subtitle = "${skill.powerMultiplier}x IMPACT • ${skill.mpCost} MP",
                                                                 themeColor = btnColor
                                                             )
                                                             pendingTimedAction = PendingTimedAction.SkillCast(skill)
