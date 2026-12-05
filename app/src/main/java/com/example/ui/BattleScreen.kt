@@ -182,6 +182,8 @@ fun BattleScreen(
         }
     }
 
+    var activeCutIn by remember { mutableStateOf<BattleCutInEvent?>(null) }
+
     fun resolveTimedTap() {
         val action = pendingTimedAction ?: return
         val p = timedRingProgress.value
@@ -236,8 +238,6 @@ fun BattleScreen(
     val isCritVignette = remember { mutableStateOf(false) }
     val enemyFlash = remember { Animatable(0f) }
     val heroFlash = remember { Animatable(0f) }
-    var activeCutIn by remember { mutableStateOf<BattleCutInEvent?>(null) }
-
     LaunchedEffect(battle.vfxTick) {
         if (battle.vfxTick > 0) {
             vfxProgress.snapTo(0.01f)
