@@ -759,7 +759,11 @@ fun WorldScreen(
                                 classTier = slot.classTier.toInt(),
                                 motionMode = activeMotionMode,
                                 animationTimeSec = activeAnimationTime,
-                                worldTimeSec = timeSec
+                                worldTimeSec = timeSec,
+                                gender = slot.gender,
+                                hairStyle = slot.hairStyle,
+                                hairColor = slot.hairColor,
+                                eyeColor = slot.eyeColor
                             )
                         }
                     }
