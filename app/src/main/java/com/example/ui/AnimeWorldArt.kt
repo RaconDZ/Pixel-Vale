@@ -399,11 +399,18 @@ object AnimeWorldArt {
     fun DrawScope.drawOverworldAnimeHero(
         topLeft: Offset, tilePx: Float, facing: Direction, heroClass: HeroClass,
         weaponStyle: WeaponStyle, classTier: Int, motionMode: HeroMotionMode,
-        animationTimeSec: Float, worldTimeSec: Float
+        animationTimeSec: Float, worldTimeSec: Float,
+        gender: String = "Male",
+        hairStyle: String = "Flow",
+        hairColor: String = "Black",
+        eyeColor: String = "Green"
     ) {
         val poseTime = if (motionMode == HeroMotionMode.IDLE) worldTimeSec else animationTimeSec
         val pose = PlayerAnimationFrames.pose(motionMode, poseTime, tilePx)
-        val sprite = AnimePixelBuilder.overworldHero(facing, motionMode, pose.frameIndex, heroClass, classTier, weaponStyle)
+        val sprite = AnimePixelBuilder.overworldHero(
+            facing, motionMode, pose.frameIndex, heroClass, classTier, weaponStyle,
+            gender, hairStyle, hairColor, eyeColor
+        )
         val hopY = pose.hopOffset
         drawSoftShadow(topLeft, tilePx, (0.64f - (hopY / tilePx) * 0.45f).coerceAtLeast(0.42f))
         // Draw a complete sprite frame. Never split torso and legs into independently
