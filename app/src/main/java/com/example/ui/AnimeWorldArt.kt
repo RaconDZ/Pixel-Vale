@@ -27,7 +27,6 @@ import com.example.game.AnimePixelTiles
 import com.example.game.HeroMotionMode
 import com.example.game.MapDefinition
 import com.example.game.NpcRole
-import com.example.game.OriginalHeroAnimator
 import com.example.game.PlayerAnimationFrames
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
@@ -398,52 +397,24 @@ object AnimeWorldArt {
     }
 
     fun DrawScope.drawOverworldAnimeHero(
-        topLeft: Offset,
-        tilePx: Float,
-        facing: Direction,
-        heroBmp: ImageBitmap?,
-        classTier: Int,
-        motionMode: HeroMotionMode,
-        animationTimeSec: Float,
-        worldTimeSec: Float,
-        race: String = "Human",
-        hairColor: String = "Raven Black",
-        eyeColor: String = "Emerald Green",
-        faceFeature: String = "None",
-        outfitStyle: String = "Adventurer Tunic"
+        topLeft: Offset, tilePx: Float, facing: Direction, heroClass: HeroClass,
+        weaponStyle: WeaponStyle, classTier: Int, motionMode: HeroMotionMode,
+        animationTimeSec: Float, worldTimeSec: Float
     ) {
-        val animationPose = PlayerAnimationFrames.pose(
-            mode = motionMode,
-            elapsedSec = animationTimeSec,
-            tilePx = tilePx
-        )
-        val hopY = animationPose.hopOffset
-
-        drawSoftShadow(
-            topLeft = topLeft,
-            tilePx = tilePx,
-            widthFactor = (0.64f - (hopY / tilePx) * 0.45f).coerceAtLeast(0.42f)
-        )
-
-        val center = Offset(topLeft.x + tilePx * 0.5f, topLeft.y + tilePx * 0.5f - hopY)
-        with(OriginalHeroAnimator) {
-            drawSegmentedHero(
-                heroBmp = heroBmp,
-                center = center,
-                sizePx = tilePx * 1.22f,
-                facing = facing,
-                motionMode = motionMode,
-                stridePhase = animationPose.stridePhase,
-                timeSec = worldTimeSec,
-                race = race,
-                hairColor = hairColor,
-                eyeColor = eyeColor,
-                faceFeature = faceFeature,
-                outfitStyle = outfitStyle
-            )
-        }
-
-        // Subtle starlight evolution crest motes when Hero has evolved (Tier 2 or Tier 3)
+        val poseTime = if (motionMode == HeroMotionMode.IDLE) worldTimeSec else animationTimeSec
+        val pose = PlayerAnimationFrames.pose(motionMode, poseTime, tilePx)
+        val sprite = AnimePixelBuilder.overworldHero(facing, motionMode, pose.frameIndex, heroClass, classTier, weaponStyle)
+        val hopY = pose.hopOffset
+        drawSoftShadow(topLeft, tilePx, (0.64f - (hopY / tilePx) * 0.45f).coerceAtLeast(0.42f))
+        // Draw a complete sprite frame. Never split torso and legs into independently
+        // transformed image regions: that was the source of visible body tearing.
+        val drawHeight = tilePx * 1.22f
+        val drawWidth = drawHeight * sprite.width.toFloat() / sprite.height.toFloat()
+        val left = topLeft.x + (tilePx - drawWidth) * 0.5f
+        val bottom = topLeft.y + tilePx * 1.04f - hopY
+        drawImage(sprite, IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt()),
+            IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1)),
+            filterQuality = FilterQuality.None)
         if (classTier >= 2) {
             val auraCol = if (classTier >= 3) Color(0xFFF472B6) else Color(0xFFFDE047)
             val orbitX = topLeft.x + tilePx * 0.5f + cos(worldTimeSec * 3.2f) * tilePx * 0.42f
@@ -452,7 +423,6 @@ object AnimeWorldArt {
             drawRect(color = auraCol.copy(alpha = 0.85f), topLeft = Offset(orbitX, orbitY), size = Size(sz, sz))
         }
     }
-
     private fun DrawScope.drawSoftShadow(topLeft: Offset, tilePx: Float, widthFactor: Float) {
         val w = tilePx * widthFactor
         val h = tilePx * 0.22f

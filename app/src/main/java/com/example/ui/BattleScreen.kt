@@ -87,7 +87,6 @@ import com.example.game.PixelBattleStage.drawPixelBattleStage
 import com.example.game.TimingGrade
 import com.example.ui.AnimeBattleArt.drawAmbientAnimeMotes
 import com.example.ui.AnimeBattleArt.drawAnimeEnemy
-import com.example.ui.AnimeWorldArt.heroChibiSprite
 import com.example.ui.AnimeBattleArt.drawAnimeHero
 import com.example.ui.AnimeBattleArt.drawBattleVfx
 import com.example.ui.AnimeBattleArt.drawParryTelegraphRing
@@ -473,9 +472,6 @@ fun BattleScreen(
                         }
                     }
             ) {
-                val currentContext = LocalContext.current
-                val heroBmp = heroChibiSprite(currentContext, slot.heroClassEnum())
-
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     drawPixelBattleStage(zone, idlePhase * 2.2f)
                     drawAmbientAnimeMotes(idlePhase)
@@ -510,18 +506,14 @@ fun BattleScreen(
                             drawAnimeHero(
                                 center = ghostCenter,
                                 unitSize = unitSize,
-                                heroBmp = heroBmp,
+                                heroClass = slot.heroClassEnum(),
+                                weaponStyle = equippedWeapon.weaponStyle,
                                 classTier = slot.classTier.toInt(),
                                 stance = battle.heroStance,
                                 isDefending = false,
                                 idlePhase = idlePhase,
                                 alpha = 0.22f / ghostIdx,
                                 isAttackPose = true,
-                                race = slot.race,
-                                hairColor = slot.hairColor,
-                                eyeColor = slot.eyeColor,
-                                faceFeature = slot.faceFeature,
-                                outfitStyle = slot.outfitStyle
                             )
                         }
                     }
@@ -529,7 +521,8 @@ fun BattleScreen(
                     drawAnimeHero(
                         center = heroCenter,
                         unitSize = unitSize,
-                        heroBmp = heroBmp,
+                        heroClass = slot.heroClassEnum(),
+                        weaponStyle = equippedWeapon.weaponStyle,
                         classTier = slot.classTier.toInt(),
                         stance = battle.heroStance,
                         isDefending = battle.isHeroDefending,
@@ -537,11 +530,6 @@ fun BattleScreen(
                         isAttackPose = hArc > 0.15f,
                         isWindupDash = pendingTimedAction != null,
                         hitFlashAlpha = heroFlash.value,
-                        race = slot.race,
-                        hairColor = slot.hairColor,
-                        eyeColor = slot.eyeColor,
-                        faceFeature = slot.faceFeature,
-                        outfitStyle = slot.outfitStyle
                     )
 
                     drawAnimeEnemy(

@@ -12,7 +12,8 @@ import kotlin.math.sin
  */
 data class PlayerAnimationPose(
     val stridePhase: Float,
-    val hopOffset: Float
+    val hopOffset: Float,
+    val frameIndex: Int
 )
 
 object PlayerAnimationFrames {
@@ -28,16 +29,16 @@ object PlayerAnimationFrames {
         val safeTile = if (tilePx.isFinite()) tilePx.coerceAtLeast(0f) else 0f
 
         return when (mode) {
-            HeroMotionMode.IDLE -> PlayerAnimationPose(0f, 0f)
+            HeroMotionMode.IDLE -> PlayerAnimationPose(0f, 0f, (safeTime * 1.6f).toInt() % 4)
             HeroMotionMode.WALK -> {
                 val phase = safeTime * (2f * PI.toFloat() * WALK_CYCLES_PER_SECOND / WALK_PHASE_SCALE)
                 val hop = abs(sin(phase * WALK_PHASE_SCALE)) * safeTile * WALK_HOP_FACTOR
-                PlayerAnimationPose(phase, hop)
+                PlayerAnimationPose(phase, hop, (safeTime * WALK_CYCLES_PER_SECOND * 4f).toInt() % 4)
             }
             HeroMotionMode.RUN -> {
                 val phase = safeTime * (2f * PI.toFloat() * RUN_CYCLES_PER_SECOND / RUN_PHASE_SCALE)
                 val hop = abs(sin(phase * RUN_PHASE_SCALE)) * safeTile * RUN_HOP_FACTOR
-                PlayerAnimationPose(phase, hop)
+                PlayerAnimationPose(phase, hop, (safeTime * RUN_CYCLES_PER_SECOND * 6f).toInt() % 6)
             }
         }
     }

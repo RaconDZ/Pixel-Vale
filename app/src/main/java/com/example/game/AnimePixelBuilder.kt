@@ -466,8 +466,11 @@ object AnimePixelBuilder {
             isWalk -> when (frame) { 1, 3 -> 2; 2 -> 1; else -> 0 }
             else -> if (frame == 3) 1 else 0
         }
+        val attackPhase = frame % 4
         val lean = when {
-            pose == "attack" || pose == "run" -> 2
+            pose == "attack" -> when (attackPhase) { 1 -> 1; 2 -> 3; else -> 0 }
+            pose == "hurt" -> -2
+            pose == "run" -> 2
             else -> 0
         }
 
@@ -487,7 +490,7 @@ object AnimePixelBuilder {
         }
 
         val (fx, bx) = when {
-            pose == "attack" -> 22 to 10
+            pose == "attack" -> when (attackPhase) { 0 -> 17 to 15; 1 -> 20 to 12; 2 -> 23 to 9; else -> 19 to 13 }
             isIdle -> 17 to 15
             isRun -> when (frame) {
                 0 -> 24 to 9
@@ -528,7 +531,8 @@ object AnimePixelBuilder {
 
         // Weapon & arm swing
         val armShift = when {
-            pose == "attack" -> 5
+            pose == "attack" -> when (attackPhase) { 0 -> 0; 1 -> 4; 2 -> 7; else -> 2 }
+            pose == "hurt" -> -3
             isIdle -> 0
             isRun -> when (frame) { 0, 1 -> 4; 3, 4 -> -4; else -> 0 }
             frame == 1 -> 2
@@ -537,13 +541,13 @@ object AnimePixelBuilder {
         }
         if (isStaff) {
             val topX = sx((24 + armShift).coerceIn(2, 34))
-            val topY = if (pose == "attack") 11 else 8 + by
+            val topY = if (pose == "attack") when (attackPhase) { 0 -> 13; 1 -> 8; 2 -> 11; else -> 17 } else 8 + by
             g.line(sx(20 + lean), 28 + by, topX, topY, 0xFF78350F.toInt())
             g.fillRect(topX - 1, topY - 2, 3, 3, p.glow)
             g.set(topX, topY - 1, p.white)
         } else {
-            val tipX = sx(if (pose == "attack") 33 else (28 + armShift).coerceIn(3, 34))
-            val tipY = if (pose == "attack") 19 else 13 + by
+            val tipX = sx((28 + armShift).coerceIn(3, 34))
+            val tipY = if (pose == "attack") when (attackPhase) { 0 -> 14; 1 -> 8; 2 -> 17; else -> 21 } else 13 + by
             g.line(sx(21 + lean), 25 + by, tipX, tipY, p.steel)
             g.line(sx(21 + lean), 26 + by, tipX, tipY + 1, p.glow)
             g.fillRect(minOf(sx(20 + lean), sx(21 + lean)), 24 + by, 2, 3, p.trim)
@@ -604,20 +608,24 @@ object AnimePixelBuilder {
         pose: String,
         heroClass: HeroClass,
         classTier: Int,
-        weaponStyle: WeaponStyle
+        weaponStyle: WeaponStyle,
+        frame: Int = 0
     ): ImageBitmap {
-        val key = "${pose}_${heroClass.name}_${classTier}_${weaponStyle.name}"
+        val frameCount = if (pose == "run") 6 else 4
+        val f = ((frame % frameCount) + frameCount) % frameCount
+        val key = "${pose}_${f}_${heroClass.name}_${classTier}_${weaponStyle.name}"
         return battleHeroCache.getOrPut(key) {
             val g = PixelGrid(36, 44)
             val p = paletteFor(heroClass, classTier)
             val isStaff = weaponStyle == WeaponStyle.MAGIC || heroClass == HeroClass.ARCANE_WEAVER
             val by = if (pose == "idle1") 1 else 0
             val sidePose = when (pose) {
+                "idle1" -> "idle"
                 "idle2" -> "blink"
                 "cast" -> "attack"
                 else -> pose
             }
-            drawSideHero(g, p, frame = if (pose == "dash") 0 else 0, by = by, faceRight = true, heroClass = heroClass, tier = classTier, isStaff = isStaff, pose = sidePose)
+            drawSideHero(g, p, frame = f, by = by, faceRight = true, heroClass = heroClass, tier = classTier, isStaff = isStaff, pose = sidePose)
             g.applyOutline(p.outline)
             g.build()
         }

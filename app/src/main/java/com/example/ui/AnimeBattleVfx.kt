@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.ImageBitmap
 import com.example.R
-import com.example.data.Direction
 import com.example.data.EnemyKind
 import com.example.data.HeroClass
 import com.example.data.VfxType
@@ -21,8 +20,6 @@ import com.example.game.AnimePixelBuilder
 import com.example.game.AnimePixelEnemies
 import com.example.game.EnemyBattleStance
 import com.example.game.HeroBattleStance
-import com.example.game.HeroMotionMode
-import com.example.game.OriginalHeroAnimator
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -38,92 +35,39 @@ fun HeroClass.portraitRes(): Int = when (this) {
 object AnimeBattleArt {
 
     fun DrawScope.drawAnimeHero(
-        center: Offset,
-        unitSize: Float,
-        heroBmp: ImageBitmap?,
-        classTier: Int,
-        stance: HeroBattleStance,
-        isDefending: Boolean,
-        idlePhase: Float,
-        alpha: Float = 1f,
-        isAttackPose: Boolean = false,
-        isWindupDash: Boolean = false,
-        hitFlashAlpha: Float = 0f,
-        race: String = "Human",
-        hairColor: String = "Raven Black",
-        eyeColor: String = "Emerald Green",
-        faceFeature: String = "None",
-        outfitStyle: String = "Adventurer Tunic"
+        center: Offset, unitSize: Float, heroClass: HeroClass, weaponStyle: WeaponStyle,
+        classTier: Int, stance: HeroBattleStance, isDefending: Boolean, idlePhase: Float,
+        alpha: Float = 1f, isAttackPose: Boolean = false, isWindupDash: Boolean = false,
+        hitFlashAlpha: Float = 0f
     ) {
-        val motionMode = if (isAttackPose || isWindupDash) HeroMotionMode.RUN else HeroMotionMode.IDLE
         val isHurt = stance == HeroBattleStance.HURT && hitFlashAlpha > 0.05f
-
+        val pose = when {
+            isHurt -> "hurt"
+            isDefending || stance == HeroBattleStance.GUARD_PARRY -> "defend"
+            isAttackPose -> "attack"
+            isWindupDash -> "run"
+            else -> if ((idlePhase * 1.6f).toInt() % 7 == 0) "idle2" else "idle"
+        }
+        val frameCount = if (pose == "run") 6 else 4
+        val frame = (idlePhase * if (pose == "run") 12f else 8f).toInt() % frameCount
+        val sprite = AnimePixelBuilder.battleHeroSprite(pose, heroClass, classTier, weaponStyle, frame)
         if (alpha > 0.9f) {
-            drawOval(
-                color = Color(0x660D0908),
-                topLeft = Offset(center.x - unitSize * 0.32f, center.y + unitSize * 0.38f),
-                size = Size(unitSize * 0.64f, unitSize * 0.16f)
-            )
+            drawOval(Color(0x660D0908), Offset(center.x - unitSize * 0.32f, center.y + unitSize * 0.38f),
+                Size(unitSize * 0.64f, unitSize * 0.16f))
             if (isDefending || stance == HeroBattleStance.GUARD_PARRY) {
-                drawCircle(
-                    color = Color(0x4438BDF8),
-                    radius = unitSize * 0.58f,
-                    center = center
-                )
+                drawCircle(Color(0x4438BDF8), unitSize * 0.58f, center)
             }
         }
-
-        with(OriginalHeroAnimator) {
-            drawSegmentedHero(
-                heroBmp = heroBmp,
-                center = center,
-                sizePx = unitSize * 1.25f,
-                facing = Direction.RIGHT,
-                motionMode = motionMode,
-                stridePhase = idlePhase * 6.28f,
-                timeSec = idlePhase * 2.2f,
-                alpha = alpha,
-                isAttackPose = isAttackPose,
-                isHurt = isHurt,
-                race = race,
-                hairColor = hairColor,
-                eyeColor = eyeColor,
-                faceFeature = faceFeature,
-                outfitStyle = outfitStyle
-            )
-        }
-
-        if (hitFlashAlpha > 0.05f && heroBmp != null) {
-            // White flash overlay
-            withTransform({
-                if (facingRightScaleForFlash()) {
-                    // scale
-                }
-            }) {
-                with(OriginalHeroAnimator) {
-                    drawSegmentedHero(
-                        heroBmp = heroBmp,
-                        center = center,
-                        sizePx = unitSize * 1.25f,
-                        facing = Direction.RIGHT,
-                        motionMode = motionMode,
-                        stridePhase = idlePhase * 6.28f,
-                        timeSec = idlePhase * 2.2f,
-                        alpha = hitFlashAlpha.coerceIn(0f, 0.85f),
-                        isAttackPose = isAttackPose,
-                        isHurt = isHurt,
-                        race = race,
-                        hairColor = hairColor,
-                        eyeColor = eyeColor,
-                        faceFeature = faceFeature,
-                        outfitStyle = outfitStyle
-                    )
-                }
-            }
+        val drawHeight = (unitSize * 1.25f).coerceAtLeast(16f)
+        val drawWidth = drawHeight * sprite.width.toFloat() / sprite.height.toFloat()
+        val dstOffset = IntOffset((center.x - drawWidth * 0.5f).roundToInt(), (center.y - drawHeight * 0.5f).roundToInt())
+        val dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1))
+        drawImage(sprite, dstOffset, dstSize, alpha = alpha, filterQuality = FilterQuality.None)
+        if (hitFlashAlpha > 0.05f) {
+            drawImage(sprite, dstOffset, dstSize, alpha = hitFlashAlpha.coerceIn(0f, 0.85f),
+                colorFilter = ColorFilter.tint(Color.White), filterQuality = FilterQuality.None)
         }
     }
-
-    private fun facingRightScaleForFlash(): Boolean = true
 
     fun DrawScope.drawAnimeEnemy(
         center: Offset,

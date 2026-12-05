@@ -108,7 +108,6 @@ import com.example.ui.AnimeWorldArt.drawOverworldAtmosphere
 import com.example.ui.AnimeWorldArt.drawOverworldBoss
 import com.example.ui.AnimeWorldArt.drawRoamingEnemy
 import com.example.ui.AnimeWorldArt.drawRunDustPuffs
-import com.example.ui.AnimeWorldArt.heroChibiSprite
 import com.example.ui.theme.ArcaneMp
 import com.example.ui.theme.ArcaneMpDark
 import com.example.ui.theme.CardSlateElevated
@@ -646,9 +645,6 @@ fun WorldScreen(
                 val activeMotionMode = motionModeState
                 val activeAnimationTime = movementAnimationTimeSec
 
-                val currentContext = LocalContext.current
-                val overworldHeroBmp = heroChibiSprite(currentContext, slot.heroClassEnum())
-
                 val camX = (heroX + 0.5f - tilesX / 2f).coerceIn(0f, (mapDef.width - tilesX).coerceAtLeast(0f))
                 val camY = (heroY + 0.5f - tilesY / 2f).coerceIn(0f, (mapDef.height - tilesY).coerceAtLeast(0f))
                 val weaponStyle = remember(slot.weaponId) { GameCatalog.weaponById(slot.weaponId).weaponStyle }
@@ -758,16 +754,12 @@ fun WorldScreen(
                                 topLeft = Offset(hx, hy),
                                 tilePx = tilePx,
                                 facing = facingDir,
-                                heroBmp = overworldHeroBmp,
+                                heroClass = slot.heroClassEnum(),
+                                weaponStyle = weaponStyle,
                                 classTier = slot.classTier.toInt(),
                                 motionMode = activeMotionMode,
                                 animationTimeSec = activeAnimationTime,
-                                worldTimeSec = timeSec,
-                                race = slot.race,
-                                hairColor = slot.hairColor,
-                                eyeColor = slot.eyeColor,
-                                faceFeature = slot.faceFeature,
-                                outfitStyle = slot.outfitStyle
+                                worldTimeSec = timeSec
                             )
                         }
                     }

@@ -11,6 +11,7 @@ class PlayerAnimationFramesTest {
         val pose = PlayerAnimationFrames.pose(HeroMotionMode.IDLE, 4f, 48f)
         assertEquals(0f, pose.stridePhase, 0f)
         assertEquals(0f, pose.hopOffset, 0f)
+        assertTrue(pose.frameIndex in 0..3)
     }
 
     @Test
@@ -20,6 +21,8 @@ class PlayerAnimationFramesTest {
         assertTrue(second.stridePhase > first.stridePhase)
         assertTrue(first.hopOffset >= 0f)
         assertTrue(first.hopOffset <= 48f * 0.032f)
+        assertEquals(1, first.frameIndex)
+        assertEquals(2, second.frameIndex)
     }
 
     @Test
@@ -29,6 +32,7 @@ class PlayerAnimationFramesTest {
         assertTrue(run.stridePhase > walk.stridePhase)
         assertTrue(run.hopOffset >= 0f)
         assertTrue(run.hopOffset <= 48f * 0.055f)
+        assertEquals(5, run.frameIndex)
     }
 
     @Test
@@ -39,5 +43,6 @@ class PlayerAnimationFramesTest {
         assertEquals(0f, negative.hopOffset, 0f)
         assertEquals(0f, invalid.stridePhase, 0f)
         assertEquals(0f, invalid.hopOffset, 0f)
+        assertEquals(0, invalid.frameIndex)
     }
 }
