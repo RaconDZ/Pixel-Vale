@@ -446,7 +446,7 @@ object AnimeWorldArt {
             HeroMotionMode.WALK -> 1
             HeroMotionMode.RUN -> 2
         }
-        val atlasFrame = if (useVanguardAtlas) vanguardAnimationFrame(atlasRow, pose.frameIndex) else null
+        val atlasFrame = if (useVanguardAtlas) vanguardAnimationFrame(atlasRow, pose.frameIndex % 4) else null
         val useClassSprite = gender.equals("Male", ignoreCase = true) && maleClassSprite != null
         // Keep the illustrated class sprite as a safe fallback if atlas decoding fails.
         val image = atlasFrame ?: if (useClassSprite) maleClassSprite!! else AnimePixelBuilder.overworldHero(

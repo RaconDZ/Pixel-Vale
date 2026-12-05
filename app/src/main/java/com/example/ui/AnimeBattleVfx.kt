@@ -70,7 +70,7 @@ object AnimeBattleArt {
             isWindupDash -> 2
             else -> 0
         }
-        val atlasFrame = if (useVanguardAtlas) AnimeWorldArt.vanguardAnimationFrame(atlasRow, frame.coerceIn(0, 3)) else null
+        val atlasFrame = if (useVanguardAtlas) AnimeWorldArt.vanguardAnimationFrame(atlasRow, frame % 4) else null
         // Original illustrated class art remains the fallback; never replace it with blocky procedural art.
         val sprite = atlasFrame ?: if (useClassSprite) classSprite!! else AnimePixelBuilder.battleHeroSprite(
             pose, heroClass, classTier, weaponStyle, frame, gender, hairStyle, hairColor, eyeColor
