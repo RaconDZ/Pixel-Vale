@@ -28,6 +28,7 @@ import com.example.game.HeroMotionMode
 import com.example.game.MapDefinition
 import com.example.game.NpcRole
 import com.example.game.PlayerAnimationFrames
+import com.example.game.wholeSpriteMotion
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
