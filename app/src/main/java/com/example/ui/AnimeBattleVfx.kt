@@ -63,7 +63,16 @@ object AnimeBattleArt {
         // Keep the authored class illustration as the source of truth. Procedural
         // pixel sprites are a fallback only when no class artwork is available.
         val useClassSprite = gender.equals("Male", ignoreCase = true) && classSprite != null
-        val sprite = if (useClassSprite) classSprite!! else AnimePixelBuilder.battleHeroSprite(
+        val useVanguardAtlas = useClassSprite && heroClass == HeroClass.BLADE_VANGUARD
+        val atlasRow = when {
+            isHurt || isDefending || stance == HeroBattleStance.GUARD_PARRY -> 0
+            isAttackPose -> 3
+            isWindupDash -> 2
+            else -> 0
+        }
+        val atlasFrame = if (useVanguardAtlas) AnimeWorldArt.vanguardAnimationFrame(atlasRow, frame.coerceIn(0, 3)) else null
+        // Original illustrated class art remains the fallback; never replace it with blocky procedural art.
+        val sprite = atlasFrame ?: if (useClassSprite) classSprite!! else AnimePixelBuilder.battleHeroSprite(
             pose, heroClass, classTier, weaponStyle, frame, gender, hairStyle, hairColor, eyeColor
         )
         if (alpha > 0.9f) {

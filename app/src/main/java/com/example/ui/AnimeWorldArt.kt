@@ -49,6 +49,32 @@ object AnimeWorldArt {
     private val mapBitmapCache = ConcurrentHashMap<MapZone, ImageBitmap>()
     private val heroSpriteCache = ConcurrentHashMap<HeroClass, ImageBitmap>()
     private val npcSpriteCache = ConcurrentHashMap<NpcRole, ImageBitmap>()
+    // 4x4 hand-drawn Vanguard atlas: rows are idle, walk, run and sword attack.
+    @Volatile private var vanguardFrameCache: List<ImageBitmap>? = null
+
+    fun vanguardAnimationFrame(row: Int, frame: Int): ImageBitmap? {
+        val frames = vanguardFrameCache ?: return null
+        val safeRow = row.coerceIn(0, 3)
+        val safeFrame = frame.coerceIn(0, 3)
+        return frames[safeRow * 4 + safeFrame]
+    }
+
+    private fun loadVanguardFrames(context: Context) {
+        if (vanguardFrameCache != null) return
+        synchronized(this) {
+            if (vanguardFrameCache != null) return
+            val opts = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }
+            val bitmap = BitmapFactory.decodeResource(context.resources, R.drawable.vanguard_frames, opts) ?: return
+            if (bitmap.width < 4 || bitmap.height < 4 || bitmap.width % 4 != 0 || bitmap.height % 4 != 0) return
+            val cellW = bitmap.width / 4
+            val cellH = bitmap.height / 4
+            val frames = ArrayList<ImageBitmap>(16)
+            for (row in 0 until 4) for (col in 0 until 4) {
+                frames += android.graphics.Bitmap.createBitmap(bitmap, col * cellW, row * cellH, cellW, cellH).asImageBitmap()
+            }
+            vanguardFrameCache = frames
+        }
+    }
 
     private fun decodeUnscaled(context: Context, resId: Int): ImageBitmap? = runCatching {
         val opts = BitmapFactory.Options().apply { inScaled = false }
@@ -67,6 +93,7 @@ object AnimeWorldArt {
     }
 
     fun heroChibiSprite(context: Context, heroClass: HeroClass): ImageBitmap? {
+        if (heroClass == HeroClass.BLADE_VANGUARD) loadVanguardFrames(context)
         return heroSpriteCache[heroClass] ?: run {
             val resId = when (heroClass) {
                 HeroClass.BLADE_VANGUARD -> R.drawable.sprite_hero_vanguard
@@ -412,8 +439,17 @@ object AnimeWorldArt {
         val pose = PlayerAnimationFrames.pose(motionMode, poseTime, tilePx)
         // Preserve the hand-authored class artwork whenever it is available.
         // Procedural frames are only a fallback; they must never replace the illustrated hero.
+        val useVanguardAtlas = gender.equals("Male", ignoreCase = true) &&
+            heroClass == HeroClass.BLADE_VANGUARD && maleClassSprite != null
+        val atlasRow = when (motionMode) {
+            HeroMotionMode.IDLE -> 0
+            HeroMotionMode.WALK -> 1
+            HeroMotionMode.RUN -> 2
+        }
+        val atlasFrame = if (useVanguardAtlas) vanguardAnimationFrame(atlasRow, pose.frameIndex) else null
         val useClassSprite = gender.equals("Male", ignoreCase = true) && maleClassSprite != null
-        val animatedFrame = if (useClassSprite) null else AnimePixelBuilder.overworldHero(
+        // Keep the illustrated class sprite as a safe fallback if atlas decoding fails.
+        val image = atlasFrame ?: if (useClassSprite) maleClassSprite!! else AnimePixelBuilder.overworldHero(
             direction = facing,
             motionMode = motionMode,
             frame = pose.frameIndex,
@@ -425,16 +461,16 @@ object AnimeWorldArt {
             hairColor = hairColor,
             eyeColor = eyeColor
         )
-        val image = if (useClassSprite) maleClassSprite!! else animatedFrame!!
-        val hopY = if (useClassSprite) 0f else pose.hopOffset
+        val usingIllustratedArt = useClassSprite || atlasFrame != null
+        val hopY = if (usingIllustratedArt) pose.hopOffset else pose.hopOffset
         drawSoftShadow(topLeft, tilePx, (0.64f - (hopY / tilePx) * 0.45f).coerceAtLeast(0.42f))
-        val drawHeight = tilePx * if (useClassSprite) 1.58f else 1.22f
+        val drawHeight = tilePx * if (usingIllustratedArt) 1.58f else 1.22f
         val bottom = topLeft.y + tilePx * 1.04f - hopY
         val drawWidth = drawHeight * image.width.toFloat() / image.height.toFloat()
         val left = topLeft.x + (tilePx - drawWidth) * 0.5f
         val dst = IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt())
         val dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1))
-        if (useClassSprite && facing == Direction.LEFT) {
+        if (usingIllustratedArt && facing == Direction.LEFT) {
             withTransform({
                 scale(scaleX = -1f, scaleY = 1f, pivot = Offset(topLeft.x + tilePx * 0.5f, bottom - drawHeight * 0.5f))
             }) {
