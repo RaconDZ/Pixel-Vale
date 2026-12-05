@@ -281,7 +281,8 @@ object AnimeBattleArt {
         vfxType: VfxType,
         progress: Float,
         heroCenter: Offset,
-        enemyCenter: Offset
+        enemyCenter: Offset,
+        heroClass: HeroClass = HeroClass.BLADE_VANGUARD
     ) {
         if (vfxType == VfxType.NONE || progress <= 0f || progress >= 1f) return
         val alpha = (1f - progress).coerceIn(0f, 1f)
@@ -290,7 +291,13 @@ object AnimeBattleArt {
         // A readable impact beat anchors every hit before the smaller pixel particles spread.
         val impactCenter = if (vfxType == VfxType.GUARD_BARRIER || vfxType == VfxType.HOLY_LIGHT ||
             vfxType == VfxType.PARRY_COUNTER) heroCenter else enemyCenter
+        val classSlashColor = when (heroClass) {
+            HeroClass.BLADE_VANGUARD -> Color(0xFFF6C453)
+            HeroClass.SPELLBLADE -> Color(0xFF38BDF8)
+            HeroClass.ARCANE_WEAVER -> Color(0xFFA855F7)
+        }
         val impactColor = when (vfxType) {
+            VfxType.SWORD_SLASH -> classSlashColor
             VfxType.FIRE_BURST, VfxType.ENEMY_BREATH, VfxType.ENEMY_STRIKE -> Color(0xFFF97316)
             VfxType.ARCANE_NOVA -> Color(0xFFA855F7)
             VfxType.HOLY_LIGHT, VfxType.PARRY_COUNTER -> Color(0xFFFDE047)
@@ -317,8 +324,15 @@ object AnimeBattleArt {
 
         when (vfxType) {
             VfxType.SWORD_SLASH -> {
-                drawPixelSlash(enemyCenter, progress, Color(0xFF38BDF8), Color.White, px, alpha, reverse = false)
-                drawPixelSparks(enemyCenter, progress, Color(0xFFF6C453), 10, px, alpha)
+                // The basic strike now carries the equipped class identity instead of a
+                // one-color generic slash: gold Vanguard, cyan Spellblade, violet Weaver.
+                drawPixelSlash(enemyCenter, progress, classSlashColor, Color.White, px, alpha, reverse = false)
+                drawPixelSlash(
+                    enemyCenter, (progress + 0.08f).coerceAtMost(0.99f),
+                    classSlashColor.copy(alpha = 0.72f), Color.White, px * 0.62f, alpha * 0.78f,
+                    reverse = true
+                )
+                drawPixelSparks(enemyCenter, progress, classSlashColor, 12, px, alpha)
             }
 
             VfxType.FIRE_BURST -> {

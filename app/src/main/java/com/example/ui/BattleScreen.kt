@@ -585,7 +585,8 @@ fun BattleScreen(
                         vfxType = battle.vfxType,
                         progress = vfxProgress.value,
                         heroCenter = heroCenter,
-                        enemyCenter = enemyCenter
+                        enemyCenter = enemyCenter,
+                        heroClass = slot.heroClassEnum()
                     )
                 }
 
