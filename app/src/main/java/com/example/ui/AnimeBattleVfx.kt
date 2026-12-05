@@ -46,22 +46,24 @@ object AnimeBattleArt {
         eyeColor: String = "Green"
     ) {
         val isHurt = stance == HeroBattleStance.HURT && hitFlashAlpha > 0.05f
+        // A short blink beat replaces the previous long idle2 interval.
+        val isBlinkFrame = idlePhase in 0.44f..0.50f
         val pose = when {
             isHurt -> "hurt"
             isDefending || stance == HeroBattleStance.GUARD_PARRY -> "defend"
             isAttackPose -> "attack"
             isWindupDash -> "run"
-            else -> if ((idlePhase * 1.6f).toInt() % 7 == 0) "idle2" else "idle"
+            else -> if (isBlinkFrame) "idle2" else "idle"
         }
         val frameCount = if (pose == "run") 6 else 4
-        val frame = (idlePhase * if (pose == "run") 12f else 8f).toInt() % frameCount
-        val sprite = if (gender.equals("Male", ignoreCase = true) && classSprite != null) {
-            classSprite
-        } else {
-            AnimePixelBuilder.battleHeroSprite(
-                pose, heroClass, classTier, weaponStyle, frame, gender, hairStyle, hairColor, eyeColor
-            )
-        }
+        // idlePhase loops every 2.2 seconds: these clocks produce 8 fps action
+        // frames and 12 fps run frames instead of the old slow, almost static cycle.
+        val framesPerSecond = if (pose == "run") 12f else 8f
+        val frame = (idlePhase * 2.2f * framesPerSecond).toInt() % frameCount
+        // The class portrait is a static bitmap, not an animation sheet.
+        val sprite = AnimePixelBuilder.battleHeroSprite(
+            pose, heroClass, classTier, weaponStyle, frame, gender, hairStyle, hairColor, eyeColor
+        )
         if (alpha > 0.9f) {
             drawOval(Color(0x660D0908), Offset(center.x - unitSize * 0.32f, center.y + unitSize * 0.38f),
                 Size(unitSize * 0.64f, unitSize * 0.16f))
