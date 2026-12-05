@@ -184,14 +184,18 @@ object AnimePixelBuilder {
         frame: Int,
         heroClass: HeroClass,
         classTier: Int,
-        weaponStyle: WeaponStyle
+        weaponStyle: WeaponStyle,
+        gender: String = "Male",
+        hairStyle: String = "Flow",
+        hairColor: String = "Black",
+        eyeColor: String = "Green"
     ): ImageBitmap {
         val cycleLen = if (motionMode == HeroMotionMode.RUN) 6 else 4
         val f = ((frame % cycleLen) + cycleLen) % cycleLen
-        val key = "${direction.name}_${motionMode.name}_${f}_${heroClass.name}_${classTier}_${weaponStyle.name}"
+        val key = "${direction.name}_${motionMode.name}_${f}_${heroClass.name}_${classTier}_${weaponStyle.name}_${gender}_${hairStyle}_${hairColor}_${eyeColor}"
         return overworldCache.getOrPut(key) {
             val g = PixelGrid(36, 44)
-            val p = paletteFor(heroClass, classTier)
+            val p = appearancePalette(paletteFor(heroClass, classTier), hairColor, eyeColor)
             val isStaff = weaponStyle == WeaponStyle.MAGIC || heroClass == HeroClass.ARCANE_WEAVER
             val by = when (motionMode) {
                 HeroMotionMode.IDLE -> if (f == 1) -1 else 0
@@ -219,8 +223,106 @@ object AnimePixelBuilder {
                     }
                 )
             }
+            applyGenderDetails(g, direction, gender, hairStyle, p, heroClass, f, motionMode)
             g.applyOutline(p.outline)
             g.build()
+        }
+    }
+
+    private fun appearancePalette(base: JrpgPalette, hairColor: String, eyeColor: String): JrpgPalette {
+        val hair = colorFromName(hairColor, base.hairMain)
+        val eyes = colorFromName(eyeColor, base.eyeColor)
+        return base.copy(
+            hairMain = hair,
+            hairLight = lighten(hair),
+            hairDark = darken(hair),
+            eyeColor = eyes
+        )
+    }
+
+    private fun colorFromName(name: String, fallback: Int): Int = when (name.trim().lowercase()) {
+        "black" -> 0xFF25202B.toInt()
+        "brown", "chestnut" -> 0xFF75452E.toInt()
+        "blonde", "blond", "gold" -> 0xFFE9BD55.toInt()
+        "white", "silver" -> 0xFFE2E8F0.toInt()
+        "red", "crimson" -> 0xFFB83248.toInt()
+        "blue" -> 0xFF3986D8.toInt()
+        "green" -> 0xFF32845B.toInt()
+        "purple", "violet" -> 0xFF9560C8.toInt()
+        "pink" -> 0xFFE58BAE.toInt()
+        else -> fallback
+    }
+
+    private fun lighten(color: Int): Int {
+        fun channel(shift: Int) = ((((color ushr shift) and 0xFF) * 0.72f + 255f * 0.28f).toInt()).coerceIn(0, 255)
+        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    private fun darken(color: Int): Int {
+        fun channel(shift: Int) = (((color ushr shift) and 0xFF) * 0.52f).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    private fun applyGenderDetails(
+        g: PixelGrid,
+        direction: Direction,
+        gender: String,
+        hairStyle: String,
+        p: JrpgPalette,
+        heroClass: HeroClass,
+        frame: Int,
+        motionMode: HeroMotionMode
+    ) {
+        if (!gender.equals("Female", ignoreCase = true)) return
+        val longHair = hairStyle.contains("long", ignoreCase = true) ||
+            hairStyle.contains("flow", ignoreCase = true) ||
+            hairStyle.contains("ponytail", ignoreCase = true)
+        val sway = when (motionMode) {
+            HeroMotionMode.IDLE -> if (frame == 3) 1 else 0
+            HeroMotionMode.WALK -> if (frame % 2 == 1) 1 else -1
+            HeroMotionMode.RUN -> if (frame % 2 == 0) 2 else -2
+        }
+        when (direction) {
+            Direction.DOWN -> {
+                if (longHair) {
+                    g.fillRect(9 - sway, 10, 3, 13, p.hairDark)
+                    g.fillRect(24 + sway, 10, 3, 13, p.hairDark)
+                    g.vLine(10 - sway, 12, 20, p.hairMain)
+                    g.vLine(25 + sway, 12, 20, p.hairMain)
+                }
+                if (hairStyle.contains("ponytail", ignoreCase = true)) {
+                    g.fillEllipse(27f + sway, 10f, 3.5f, 7f, p.hairMain)
+                    g.line(26, 9, 30 + sway, 15, p.hairLight)
+                }
+                // A flared class tunic/skirt silhouette, while keeping both legs separate.
+                if (heroClass != HeroClass.BLADE_VANGUARD) {
+                    g.line(12, 29, 9 - sway, 35, p.cloakDark)
+                    g.hLine(9 - sway, 26 + sway, 35, p.cloakMain)
+                    g.line(26, 29, 29 + sway, 35, p.cloakDark)
+                    g.hLine(9 - sway, 26 + sway, 34, p.cloakLight)
+                }
+            }
+            Direction.UP -> {
+                if (longHair) {
+                    g.fillRect(11 - sway, 8, 14 + abs(sway), 13, p.hairDark)
+                    g.fillRect(13 - sway, 9, 10, 10, p.hairMain)
+                    g.hLine(13 - sway, 21 + sway, 19, p.hairLight)
+                }
+                if (hairStyle.contains("ponytail", ignoreCase = true)) {
+                    g.fillEllipse(27f + sway, 11f, 3f, 8f, p.hairMain)
+                }
+            }
+            Direction.LEFT, Direction.RIGHT -> {
+                val backX = if (direction == Direction.RIGHT) 5 else 27
+                if (longHair) {
+                    g.fillRect(backX - sway, 9, 5, 15, p.hairDark)
+                    g.fillRect(backX + 1 - sway, 10, 3, 12, p.hairMain)
+                    g.vLine(backX + 1 - sway, 12, 20, p.hairLight)
+                }
+                if (hairStyle.contains("ponytail", ignoreCase = true)) {
+                    g.fillEllipse((backX + 2 - sway).toFloat(), 12f, 4f, 6f, p.hairMain)
+                }
+            }
         }
     }
 
@@ -609,14 +711,18 @@ object AnimePixelBuilder {
         heroClass: HeroClass,
         classTier: Int,
         weaponStyle: WeaponStyle,
-        frame: Int = 0
+        frame: Int = 0,
+        gender: String = "Male",
+        hairStyle: String = "Flow",
+        hairColor: String = "Black",
+        eyeColor: String = "Green"
     ): ImageBitmap {
         val frameCount = if (pose == "run") 6 else 4
         val f = ((frame % frameCount) + frameCount) % frameCount
-        val key = "${pose}_${f}_${heroClass.name}_${classTier}_${weaponStyle.name}"
+        val key = "${pose}_${f}_${heroClass.name}_${classTier}_${weaponStyle.name}_${gender}_${hairStyle}_${hairColor}_${eyeColor}"
         return battleHeroCache.getOrPut(key) {
             val g = PixelGrid(36, 44)
-            val p = paletteFor(heroClass, classTier)
+            val p = appearancePalette(paletteFor(heroClass, classTier), hairColor, eyeColor)
             val isStaff = weaponStyle == WeaponStyle.MAGIC || heroClass == HeroClass.ARCANE_WEAVER
             val by = if (pose == "idle1") 1 else 0
             val sidePose = when (pose) {
@@ -626,6 +732,11 @@ object AnimePixelBuilder {
                 else -> pose
             }
             drawSideHero(g, p, frame = f, by = by, faceRight = true, heroClass = heroClass, tier = classTier, isStaff = isStaff, pose = sidePose)
+            applyGenderDetails(g, Direction.RIGHT, gender, hairStyle, p, heroClass, f, when (pose) {
+                "run" -> HeroMotionMode.RUN
+                "idle", "idle1", "idle2" -> HeroMotionMode.IDLE
+                else -> HeroMotionMode.WALK
+            })
             g.applyOutline(p.outline)
             g.build()
         }
