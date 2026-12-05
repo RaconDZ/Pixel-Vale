@@ -57,7 +57,8 @@ class PlayerAnimationFramesTest {
         assertEquals(1f, idle.scaleX, 0.001f)
         assertTrue(walk.bobOffset >= 0f)
         assertTrue(run.bobOffset >= 0f)
-        assertTrue(kotlin.math.abs(run.tiltDegrees) >= kotlin.math.abs(walk.tiltDegrees))
+        assertTrue(kotlin.math.abs(walk.tiltDegrees) <= 2.1f)
+        assertTrue(kotlin.math.abs(run.tiltDegrees) <= 4f)
         listOf(idle, walk, run).forEach { motion ->
             assertTrue(motion.scaleX in 0.97f..1.03f)
             assertTrue(motion.scaleY in 0.97f..1.03f)
