@@ -146,7 +146,6 @@ fun BattleScreen(
     var pendingTimedAction by remember(battle.turnNumber, battle.isHeroTurn) {
         mutableStateOf<PendingTimedAction?>(null)
     }
-    var activeCutIn by remember { mutableStateOf<BattleCutInEvent?>(null) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "anime_idle")
     val idlePhase by infiniteTransition.animateFloat(
