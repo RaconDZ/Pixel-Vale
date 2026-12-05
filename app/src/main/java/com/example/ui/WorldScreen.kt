@@ -183,7 +183,9 @@ fun WorldScreen(
     val showJoystick by GameSettingsState.showBallJoystick.collectAsStateWithLifecycle()
 
     val worldContext = LocalContext.current
-    val vanguardMaleAtlas = remember { AnimeWorldArt.vanguardMaleAtlas(worldContext) }
+    val maleClassSprite = remember(slot.heroClassEnum(), slot.gender) {
+        if (slot.gender.equals("Male", ignoreCase = true)) AnimeWorldArt.heroChibiSprite(worldContext, slot.heroClassEnum()) else null
+    }
     val zone = MapZone.fromId(slot.mapId)
     val mapDef = remember(zone) { WorldMaps.byZone(zone) }
     val activeChapter = remember(slot) { StoryCatalog.currentChapter(slot) }
@@ -765,7 +767,7 @@ fun WorldScreen(
                                 hairStyle = slot.hairStyle,
                                 hairColor = slot.hairColor,
                                 eyeColor = slot.eyeColor,
-                                maleVanguardAtlas = vanguardMaleAtlas
+                                maleClassSprite = maleClassSprite
                             )
                         }
                     }

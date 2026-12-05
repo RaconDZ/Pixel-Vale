@@ -297,6 +297,11 @@ fun BattleScreen(
         }
     }
 
+    val context = LocalContext.current
+    val maleClassSprite = remember(slot.heroClassEnum(), slot.gender) {
+        if (slot.gender.equals("Male", ignoreCase = true)) AnimeWorldArt.heroChibiSprite(context, slot.heroClassEnum()) else null
+    }
+
     val zone = MapZone.fromId(slot.mapId)
     val backdropRes = if (zone == MapZone.OBSIDIAN_CRYPT) {
         R.drawable.img_anime_battle_crypt_1796372157263
@@ -509,6 +514,8 @@ fun BattleScreen(
                                 heroClass = slot.heroClassEnum(),
                                 weaponStyle = equippedWeapon.weaponStyle,
                                 classTier = slot.classTier.toInt(),
+                                classSprite = maleClassSprite,
+
                                 gender = slot.gender,
                                 hairStyle = slot.hairStyle,
                                 hairColor = slot.hairColor,
@@ -528,6 +535,8 @@ fun BattleScreen(
                         heroClass = slot.heroClassEnum(),
                         weaponStyle = equippedWeapon.weaponStyle,
                         classTier = slot.classTier.toInt(),
+                        classSprite = maleClassSprite,
+
                         gender = slot.gender,
                         hairStyle = slot.hairStyle,
                         hairColor = slot.hairColor,
