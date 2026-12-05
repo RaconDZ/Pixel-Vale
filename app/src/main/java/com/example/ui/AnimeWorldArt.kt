@@ -48,6 +48,7 @@ object AnimeWorldArt {
     private val mapBitmapCache = ConcurrentHashMap<MapZone, ImageBitmap>()
     private val heroSpriteCache = ConcurrentHashMap<HeroClass, ImageBitmap>()
     private val npcSpriteCache = ConcurrentHashMap<NpcRole, ImageBitmap>()
+    private val vanguardAtlasCache = ConcurrentHashMap<String, ImageBitmap>()
 
     private fun decodeUnscaled(context: Context, resId: Int): ImageBitmap? = runCatching {
         val opts = BitmapFactory.Options().apply { inScaled = false }
@@ -84,6 +85,13 @@ object AnimeWorldArt {
                 NpcRole.INNKEEPER -> R.drawable.sprite_npc_mira
             }
             decodeUnscaled(context, resId)?.also { npcSpriteCache[role] = it }
+        }
+    }
+
+    fun vanguardMaleAtlas(context: Context): ImageBitmap? {
+        return vanguardAtlasCache["male"] ?: run {
+            decodeUnscaled(context, R.drawable.vanguard_male_atlas)
+                ?.also { vanguardAtlasCache["male"] = it }
         }
     }
 
@@ -403,28 +411,58 @@ object AnimeWorldArt {
         gender: String = "Male",
         hairStyle: String = "Flow",
         hairColor: String = "Black",
-        eyeColor: String = "Green"
+        eyeColor: String = "Green",
+        maleVanguardAtlas: ImageBitmap? = null
     ) {
         val poseTime = if (motionMode == HeroMotionMode.IDLE) worldTimeSec else animationTimeSec
         val pose = PlayerAnimationFrames.pose(motionMode, poseTime, tilePx)
-        val sprite = AnimePixelBuilder.overworldHero(
+        val useAtlas = heroClass == HeroClass.BLADE_VANGUARD &&
+            gender.equals("Male", ignoreCase = true) && maleVanguardAtlas != null
+        val sprite = if (useAtlas) null else AnimePixelBuilder.overworldHero(
             facing, motionMode, pose.frameIndex, heroClass, classTier, weaponStyle,
             gender, hairStyle, hairColor, eyeColor
         )
         val hopY = pose.hopOffset
         drawSoftShadow(topLeft, tilePx, (0.64f - (hopY / tilePx) * 0.45f).coerceAtLeast(0.42f))
-        // Draw a complete sprite frame. Never split torso and legs into independently
-        // transformed image regions: that was the source of visible body tearing.
+        // Draw the full atlas frame as one image: no independently transformed body parts.
         val drawHeight = tilePx * 1.22f
-        val drawWidth = drawHeight * sprite.width.toFloat() / sprite.height.toFloat()
-        val left = topLeft.x + (tilePx - drawWidth) * 0.5f
         val bottom = topLeft.y + tilePx * 1.04f - hopY
-        drawImage(
-            image = sprite,
-            dstOffset = IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt()),
-            dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1)),
-            filterQuality = FilterQuality.None
-        )
+        val drawWidth: Float
+        if (useAtlas) {
+            val atlas = maleVanguardAtlas!!
+            val directionRow = when (facing) {
+                Direction.DOWN -> 0
+                Direction.LEFT -> 1
+                Direction.UP -> 2
+                Direction.RIGHT -> 3
+            }
+            val frame = when (motionMode) {
+                HeroMotionMode.IDLE -> 0
+                HeroMotionMode.WALK -> pose.frameIndex % 6
+                HeroMotionMode.RUN -> pose.frameIndex % 6
+            }
+            val framePx = 16
+            drawWidth = drawHeight
+            val left = topLeft.x + (tilePx - drawWidth) * 0.5f
+            drawImage(
+                image = atlas,
+                srcOffset = IntOffset(frame * framePx, directionRow * framePx),
+                srcSize = IntSize(framePx, framePx),
+                dstOffset = IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt()),
+                dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1)),
+                filterQuality = FilterQuality.None
+            )
+        } else {
+            val fallback = sprite!!
+            drawWidth = drawHeight * fallback.width.toFloat() / fallback.height.toFloat()
+            val left = topLeft.x + (tilePx - drawWidth) * 0.5f
+            drawImage(
+                image = fallback,
+                dstOffset = IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt()),
+                dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1)),
+                filterQuality = FilterQuality.None
+            )
+        }
         if (classTier >= 2) {
             val auraCol = if (classTier >= 3) Color(0xFFF472B6) else Color(0xFFFDE047)
             val orbitX = topLeft.x + tilePx * 0.5f + cos(worldTimeSec * 3.2f) * tilePx * 0.42f
