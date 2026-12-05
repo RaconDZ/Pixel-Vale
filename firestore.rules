@@ -1,0 +1,117 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidSaveSlot(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.heroName is string && data.heroName.size() >= 1 && data.heroName.size() <= 24 &&
+             data.heroClass in ['BLADE_VANGUARD', 'ARCANE_WEAVER', 'SPELLBLADE'] &&
+             data.classTier is int && data.classTier >= 1 && data.classTier <= 3 &&
+             data.mapId in ['oakhaven_village', 'whispering_woods', 'obsidian_crypt'] &&
+             data.posX is int && data.posX >= 0 && data.posX <= 63 &&
+             data.posY is int && data.posY >= 0 && data.posY <= 63 &&
+             data.facing in ['UP', 'DOWN', 'LEFT', 'RIGHT'] &&
+             data.level is int && data.level >= 1 && data.level <= 99 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 999999 &&
+             data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 9999999 &&
+             data.hp is int && data.hp >= 0 && data.hp <= 9999 &&
+             data.maxHp is int && data.maxHp >= 10 && data.maxHp <= 9999 &&
+             data.mp is int && data.mp >= 0 && data.mp <= 9999 &&
+             data.maxMp is int && data.maxMp >= 0 && data.maxMp <= 9999 &&
+             data.atk is int && data.atk >= 1 && data.atk <= 999 &&
+             data.def is int && data.def >= 0 && data.def <= 999 &&
+             data.spd is int && data.spd >= 1 && data.spd <= 999 &&
+             data.gold is int && data.gold >= 0 && data.gold <= 999999 &&
+             data.potions is int && data.potions >= 0 && data.potions <= 99 &&
+             data.ethers is int && data.ethers >= 0 && data.ethers <= 99 &&
+             data.elixirs is int && data.elixirs >= 0 && data.elixirs <= 99 &&
+             data.weaponId is string && data.weaponId.size() >= 1 && data.weaponId.size() <= 40 &&
+             data.armorId is string && data.armorId.size() >= 1 && data.armorId.size() <= 40 &&
+             data.ownedGear is list && data.ownedGear.size() <= 30 &&
+             (data.ownedGear.size() == 0 || data.ownedGear[0] is string) &&
+             data.openedChests is list && data.openedChests.size() <= 30 &&
+             (data.openedChests.size() == 0 || data.openedChests[0] is string) &&
+             data.defeatedBosses is list && data.defeatedBosses.size() <= 10 &&
+             (data.defeatedBosses.size() == 0 || data.defeatedBosses[0] is string) &&
+             (!('seenCutscenes' in data) || (data.seenCutscenes is list && data.seenCutscenes.size() <= 30 && (data.seenCutscenes.size() == 0 || data.seenCutscenes[0] is string))) &&
+             (!('discoveredLore' in data) || (data.discoveredLore is list && data.discoveredLore.size() <= 20 && (data.discoveredLore.size() == 0 || data.discoveredLore[0] is string))) &&
+             data.questStage is int && data.questStage >= 0 && data.questStage <= 10 &&
+             data.monstersSlain is int && data.monstersSlain >= 0 && data.monstersSlain <= 999999;
+    }
+
+    match /users/{userId}/save_slots/{slotId} {
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow get: if isSignedIn() && isValidId(slotId) && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(slotId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'heroName', 'heroClass', 'classTier',
+                         'mapId', 'posX', 'posY', 'facing',
+                         'level', 'xp', 'totalXp', 'hp', 'maxHp', 'mp', 'maxMp',
+                         'atk', 'def', 'spd', 'gold', 'potions', 'ethers', 'elixirs',
+                         'weaponId', 'armorId', 'ownedGear', 'openedChests',
+                         'defeatedBosses', 'questStage', 'monstersSlain',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'heroName', 'heroClass', 'classTier',
+                         'mapId', 'posX', 'posY', 'facing',
+                         'level', 'xp', 'totalXp', 'hp', 'maxHp', 'mp', 'maxMp',
+                         'atk', 'def', 'spd', 'gold', 'potions', 'ethers', 'elixirs',
+                         'weaponId', 'armorId', 'ownedGear', 'openedChests',
+                         'defeatedBosses', 'seenCutscenes', 'discoveredLore',
+                         'questStage', 'monstersSlain', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidSaveSlot(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(slotId) &&
+                       request.auth.uid == userId &&
+                       isValidSaveSlot(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'heroName', 'heroClass', 'classTier',
+                         'mapId', 'posX', 'posY', 'facing',
+                         'level', 'xp', 'totalXp', 'hp', 'maxHp', 'mp', 'maxMp',
+                         'atk', 'def', 'spd', 'gold', 'potions', 'ethers', 'elixirs',
+                         'weaponId', 'armorId', 'ownedGear', 'openedChests',
+                         'defeatedBosses', 'seenCutscenes', 'discoveredLore',
+                         'questStage', 'monstersSlain', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(slotId) && request.auth.uid == userId;
+    }
+  }
+}

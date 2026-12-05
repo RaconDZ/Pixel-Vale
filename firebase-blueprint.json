@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "SaveSlot": {
+      "title": "SaveSlot",
+      "description": "Cloud-persisted RPG adventure save slot containing hero stats, map position, inventory, and quest progress.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the save slot owner."
+        },
+        "heroName": {
+          "type": "string",
+          "description": "Display name of the hero."
+        },
+        "heroClass": {
+          "type": "string",
+          "enum": ["BLADE_VANGUARD", "ARCANE_WEAVER", "SPELLBLADE"],
+          "description": "Hero starting combat archetype."
+        },
+        "classTier": {
+          "type": "integer",
+          "description": "Current class evolution tier (1 to 3)."
+        },
+        "mapId": {
+          "type": "string",
+          "enum": ["oakhaven_village", "whispering_woods", "obsidian_crypt"],
+          "description": "Current overworld or dungeon map identifier."
+        },
+        "posX": {
+          "type": "integer",
+          "description": "Current tile X coordinate."
+        },
+        "posY": {
+          "type": "integer",
+          "description": "Current tile Y coordinate."
+        },
+        "facing": {
+          "type": "string",
+          "enum": ["UP", "DOWN", "LEFT", "RIGHT"],
+          "description": "Hero facing direction."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Hero experience level."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Current accumulated experience points toward next level."
+        },
+        "totalXp": {
+          "type": "integer",
+          "description": "Lifetime cumulative experience points used for class evolution."
+        },
+        "hp": {
+          "type": "integer",
+          "description": "Current hit points."
+        },
+        "maxHp": {
+          "type": "integer",
+          "description": "Maximum hit points."
+        },
+        "mp": {
+          "type": "integer",
+          "description": "Current mana points."
+        },
+        "maxMp": {
+          "type": "integer",
+          "description": "Maximum mana points."
+        },
+        "atk": {
+          "type": "integer",
+          "description": "Base attack stat."
+        },
+        "def": {
+          "type": "integer",
+          "description": "Base defense stat."
+        },
+        "spd": {
+          "type": "integer",
+          "description": "Base speed stat."
+        },
+        "gold": {
+          "type": "integer",
+          "description": "Gold coins carried."
+        },
+        "potions": {
+          "type": "integer",
+          "description": "Healing potions count."
+        },
+        "ethers": {
+          "type": "integer",
+          "description": "Mana ethers count."
+        },
+        "elixirs": {
+          "type": "integer",
+          "description": "Full restore elixirs count."
+        },
+        "weaponId": {
+          "type": "string",
+          "description": "Equipped weapon identifier."
+        },
+        "armorId": {
+          "type": "string",
+          "description": "Equipped armor identifier."
+        },
+        "ownedGear": {
+          "type": "array",
+          "description": "List of unlocked equipment IDs."
+        },
+        "openedChests": {
+          "type": "array",
+          "description": "List of opened treasure chest IDs."
+        },
+        "defeatedBosses": {
+          "type": "array",
+          "description": "List of defeated boss IDs."
+        },
+        "questStage": {
+          "type": "integer",
+          "description": "Main storyline quest progression stage."
+        },
+        "monstersSlain": {
+          "type": "integer",
+          "description": "Total number of enemies defeated."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial save creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest save update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "heroName",
+        "heroClass",
+        "classTier",
+        "mapId",
+        "posX",
+        "posY",
+        "facing",
+        "level",
+        "xp",
+        "totalXp",
+        "hp",
+        "maxHp",
+        "mp",
+        "maxMp",
+        "atk",
+        "def",
+        "spd",
+        "gold",
+        "potions",
+        "ethers",
+        "elixirs",
+        "weaponId",
+        "armorId",
+        "ownedGear",
+        "openedChests",
+        "defeatedBosses",
+        "questStage",
+        "monstersSlain",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/save_slots/{slotId}": {
+      "schema": { "$ref": "#/entities/SaveSlot" },
+      "description": "Per-user RPG save slots scoped strictly to the authenticated Google user."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Pixel Vale",
+  "description": "A top-down 2D pixel art RPG with exploration, quests, inventory, and turn-based tactical combat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

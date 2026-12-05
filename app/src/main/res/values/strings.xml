@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">Pixel Vale</string>
+    <string name="title_tagline">16-Bit Turn-Based Tactical RPG</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="skip_sign_in">Skip Sign-In (Play Offline)</string>
+    <string name="sign_in_subtitle">Sync save slots across devices with Google, or play offline with local device saves.</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="action_new_game">New Adventure</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_save_game">Save Progress</string>
+    <string name="action_retry">Retry</string>
+    <string name="empty_slot_label">Empty Save Slot</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+    <string name="studio_name">FenrirDZ</string>
+    <string name="studio_subtitle">An indie Algerian game developer</string>
+    <string name="intro_skip">Skip Intro</string>
+    <string name="intro_next">Next</string>
+    <string name="intro_enter_game">Enter Pixel Vale</string>
+    <string name="prologue_badge">CHRONICLE PROLOGUE</string>
+    <string name="prologue_title_1">The Shattered Crown</string>
+    <string name="prologue_text_1">Three centuries ago, the Starforge Aether Crown shielded Pixel Vale from the Abyss—until tonight, when a crimson tremor split its golden light across the sky.</string>
+    <string name="prologue_title_2">Roots of Blight</string>
+    <string name="prologue_text_2">From the treetops of Oakhaven to the ancient Whispering Woods, corrupted beasts now stir along the trails as dark embers rise from the Obsidian Crypt.</string>
+    <string name="prologue_title_3">A Hero Awakens</string>
+    <string name="prologue_text_3">Steel, starlight, or spellblade—choose your calling, uncover the ancient Lore Tablets, and rekindle the three Seals of Pixel Vale.</string>
+    <string name="menu_settings">Settings</string>
+    <string name="menu_credits">Credits</string>
+    <string name="menu_exit_game">Exit Game</string>
+    <string name="menu_resume">Resume Game</string>
+    <string name="menu_main_menu">Main Menu</string>
+</resources>
