@@ -412,9 +412,12 @@ object AnimeWorldArt {
         val drawWidth = drawHeight * sprite.width.toFloat() / sprite.height.toFloat()
         val left = topLeft.x + (tilePx - drawWidth) * 0.5f
         val bottom = topLeft.y + tilePx * 1.04f - hopY
-        drawImage(sprite, IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt()),
-            IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1)),
-            filterQuality = FilterQuality.None)
+        drawImage(
+            image = sprite,
+            dstOffset = IntOffset(left.roundToInt(), (bottom - drawHeight).roundToInt()),
+            dstSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1)),
+            filterQuality = FilterQuality.None
+        )
         if (classTier >= 2) {
             val auraCol = if (classTier >= 3) Color(0xFFF472B6) else Color(0xFFFDE047)
             val orbitX = topLeft.x + tilePx * 0.5f + cos(worldTimeSec * 3.2f) * tilePx * 0.42f
