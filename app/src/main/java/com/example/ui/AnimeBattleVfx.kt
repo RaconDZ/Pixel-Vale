@@ -263,6 +263,34 @@ object AnimeBattleArt {
         val alpha = (1f - progress).coerceIn(0f, 1f)
         val px = 7f
 
+        // A readable impact beat anchors every hit before the smaller pixel particles spread.
+        val impactCenter = if (vfxType == VfxType.GUARD_BARRIER || vfxType == VfxType.HOLY_LIGHT ||
+            vfxType == VfxType.PARRY_COUNTER) heroCenter else enemyCenter
+        val impactColor = when (vfxType) {
+            VfxType.FIRE_BURST, VfxType.ENEMY_BREATH, VfxType.ENEMY_STRIKE -> Color(0xFFF97316)
+            VfxType.ARCANE_NOVA -> Color(0xFFA855F7)
+            VfxType.HOLY_LIGHT, VfxType.PARRY_COUNTER -> Color(0xFFFDE047)
+            VfxType.GUARD_BARRIER -> Color(0xFF38BDF8)
+            VfxType.ECLIPSE_CLEAVE -> Color(0xFFDB2777)
+            else -> Color(0xFF7DD3FC)
+        }
+        if (vfxType != VfxType.NONE) {
+            val ringRadius = 16f + progress * 74f
+            drawCircle(
+                color = impactColor.copy(alpha = alpha * 0.78f),
+                radius = ringRadius,
+                center = impactCenter,
+                style = Stroke(width = (8f * (1f - progress)).coerceAtLeast(1.5f))
+            )
+            if (progress < 0.16f) {
+                drawCircle(
+                    color = Color.White.copy(alpha = (1f - progress / 0.16f) * 0.62f),
+                    radius = 10f + progress * 24f,
+                    center = impactCenter
+                )
+            }
+        }
+
         when (vfxType) {
             VfxType.SWORD_SLASH -> {
                 drawPixelSlash(enemyCenter, progress, Color(0xFF38BDF8), Color.White, px, alpha, reverse = false)
