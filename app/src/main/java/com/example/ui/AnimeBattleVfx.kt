@@ -38,7 +38,11 @@ object AnimeBattleArt {
         center: Offset, unitSize: Float, heroClass: HeroClass, weaponStyle: WeaponStyle,
         classTier: Int, stance: HeroBattleStance, isDefending: Boolean, idlePhase: Float,
         alpha: Float = 1f, isAttackPose: Boolean = false, isWindupDash: Boolean = false,
-        hitFlashAlpha: Float = 0f
+        hitFlashAlpha: Float = 0f,
+        gender: String = "Male",
+        hairStyle: String = "Flow",
+        hairColor: String = "Black",
+        eyeColor: String = "Green"
     ) {
         val isHurt = stance == HeroBattleStance.HURT && hitFlashAlpha > 0.05f
         val pose = when {
@@ -50,7 +54,9 @@ object AnimeBattleArt {
         }
         val frameCount = if (pose == "run") 6 else 4
         val frame = (idlePhase * if (pose == "run") 12f else 8f).toInt() % frameCount
-        val sprite = AnimePixelBuilder.battleHeroSprite(pose, heroClass, classTier, weaponStyle, frame)
+        val sprite = AnimePixelBuilder.battleHeroSprite(
+            pose, heroClass, classTier, weaponStyle, frame, gender, hairStyle, hairColor, eyeColor
+        )
         if (alpha > 0.9f) {
             drawOval(Color(0x660D0908), Offset(center.x - unitSize * 0.32f, center.y + unitSize * 0.38f),
                 Size(unitSize * 0.64f, unitSize * 0.16f))
