@@ -128,9 +128,9 @@ object AnimeWorldArt {
         return runCatching {
             val gridKey = if (isFemale) "f" else "m"
             val gridResId = if (isFemale) {
-                R.drawable.img_portraits_female_races_1796593604212
+                R.drawable.img_hero_variants_grid_1796595359495
             } else {
-                R.drawable.img_portraits_male_races_1796593601543
+                R.drawable.img_hero_variants_grid_1796595359495
             }
             val gridBmp = heroPortraitGridCache[gridKey] ?: run {
                 val opts = BitmapFactory.Options().apply { inScaled = false }
@@ -265,14 +265,17 @@ object AnimeWorldArt {
     fun zoneMapBitmap(context: Context, zone: MapZone): ImageBitmap? {
         return mapBitmapCache[zone] ?: run {
             val resId = when (zone) {
-                MapZone.HERO_COTTAGE -> R.drawable.img_interior_hero_cottage_1796593624437
+                // Interior illustrations are not present in the checked-in resource set yet.
+                // Return null for these zones so the renderer uses its procedural interior tiles
+                // instead of referencing missing resources or showing an unrelated outdoor map.
+                MapZone.HERO_COTTAGE,
+                MapZone.BLACKSMITH_INTERIOR,
+                MapZone.INN_INTERIOR -> null
                 MapZone.OAKHAVEN_VILLAGE -> R.drawable.img_map_oakhaven_vale_1796591738922
-                MapZone.BLACKSMITH_INTERIOR -> R.drawable.img_interior_blacksmith_forge_1796593624714
-                MapZone.INN_INTERIOR -> R.drawable.img_interior_village_inn_1796593626423
-                MapZone.WHISPERING_WOODS -> R.drawable.img_map_whispering_woods_clean_1796593603897
+                MapZone.WHISPERING_WOODS -> R.drawable.img_map_whispering_woods_1796591739865
                 MapZone.OBSIDIAN_CRYPT -> R.drawable.img_map_obsidian_crypt_1796591740114
             }
-            decodeUnscaled(context, resId)?.also { mapBitmapCache[zone] = it }
+            resId?.let { decodeUnscaled(context, it)?.also { bitmap -> mapBitmapCache[zone] = bitmap } }
         }
     }
 
