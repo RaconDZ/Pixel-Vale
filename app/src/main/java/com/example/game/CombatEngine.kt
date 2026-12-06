@@ -95,7 +95,8 @@ data class BattleState(
     val heroBurstMeter: Int = 0,
     val heroStance: HeroBattleStance = HeroBattleStance.READY,
     val enemyStance: EnemyBattleStance = EnemyBattleStance.IDLE,
-    val isEnemyTelegraphing: Boolean = false
+    val isEnemyTelegraphing: Boolean = false,
+    val isAmbush: Boolean = false
 )
 
 object CombatEngine {
@@ -103,16 +104,17 @@ object CombatEngine {
     fun startBattle(
         enemyKind: EnemyKind,
         heroSpd: Int,
-        bossNodeId: String? = null
+        bossNodeId: String? = null,
+        enemyAmbush: Boolean = false
     ): BattleState {
         val template = GameCatalog.enemies.getValue(enemyKind)
-        val heroFirst = heroSpd >= template.spd
+        val heroFirst = if (enemyAmbush) false else heroSpd >= template.spd
         val initialIntent = pickEnemyIntent(template, turn = 1)
         val shields = if (template.isBoss) 5 else 2
-        val intro = if (template.isBoss) {
-            "${template.name} blocks your path!"
-        } else {
-            "${template.name} appears in a flash of mana!"
+        val intro = when {
+            enemyAmbush -> "AMBUSHED! ${template.name} pounced before you could react!"
+            template.isBoss -> "${template.name} blocks your path!"
+            else -> "${template.name} appears in a flash of mana!"
         }
         return BattleState(
             enemy = template,
@@ -124,7 +126,8 @@ object CombatEngine {
             enemyIntent = initialIntent,
             battleLog = listOf(intro),
             enemyShields = shields,
-            enemyMaxShields = shields
+            enemyMaxShields = shields,
+            isAmbush = enemyAmbush
         )
     }
 
@@ -153,9 +156,15 @@ object CombatEngine {
         timingGrade: TimingGrade = TimingGrade.NONE
     ): Pair<SaveSlot, BattleState> {
         val weapon = GameCatalog.weaponById(slot.weaponId)
+        val accessoryId = slot.effectiveAccessoryId()
         val isMagicBasic = weapon.weaponStyle == WeaponStyle.MAGIC || slot.heroClassEnum() == HeroClass.ARCANE_WEAVER
         val timedCrit = timingGrade == TimingGrade.PERFECT
-        val isCrit = timedCrit || rng.nextFloat() < 0.18f
+        val critBonus = when (accessoryId) {
+            "spellblade_twin_band" -> 0.12f
+            "spellblade_eclipse_crest" -> 0.18f
+            else -> 0f
+        }
+        val isCrit = timedCrit || rng.nextFloat() < (0.18f + critBonus)
         val variance = rng.nextFloat() * 0.16f + 0.92f
         val defMitigation = if (isMagicBasic) 0.35f else 0.55f
         val timingMult = when (timingGrade) {
@@ -235,8 +244,9 @@ object CombatEngine {
 
         if (skill.isHeal) {
             val healBoost = if (timingGrade == TimingGrade.PERFECT) 1.25f else 1.0f
-            val healAmt = max(20, (spentSlot.maxHp * 0.48f * healBoost).roundToInt())
-            val newHp = minOf(spentSlot.maxHp.toInt(), spentSlot.hp.toInt() + healAmt)
+            val capHp = spentSlot.effectiveMaxHp()
+            val healAmt = max(20, (capHp * 0.48f * healBoost).roundToInt())
+            val newHp = minOf(capHp, spentSlot.hp.toInt() + healAmt)
             val healedSlot = spentSlot.copy(hp = newHp.toLong())
             val nextBurst = (battle.heroBurstMeter + 14).coerceAtMost(100)
             val nextBattle = battle.copy(
@@ -268,7 +278,13 @@ object CombatEngine {
             TimingGrade.NONE -> 1.0f
         }
         val breakMult = if (battle.isEnemyBroken) 1.65f else 1.0f
-        val dmg = max(8, (base * weakMult * timingMult * breakMult).roundToInt())
+        val skillRelicMult = when (spentSlot.effectiveAccessoryId()) {
+            "weaver_moonstone_ring" -> 1.12f
+            "weaver_star_astrolabe" -> 1.20f
+            "spellblade_eclipse_crest" -> 1.10f
+            else -> 1.0f
+        }
+        val dmg = max(8, (base * weakMult * timingMult * breakMult * skillRelicMult).roundToInt())
         val newEnemyHp = max(0, battle.enemyHp - dmg)
 
         val shieldDamage = (if (isWeak) 2 else 1) + (if (timingGrade == TimingGrade.PERFECT) 1 else 0)
@@ -357,7 +373,7 @@ object CombatEngine {
 
     fun heroDefend(slot: SaveSlot, battle: BattleState): Pair<SaveSlot, BattleState> {
         val mpGain = 6L
-        val nextMp = minOf(slot.maxMp, slot.mp + mpGain)
+        val nextMp = minOf(slot.effectiveMaxMp().toLong(), slot.mp + mpGain)
         val updatedSlot = slot.copy(mp = nextMp)
         val nextBurst = (battle.heroBurstMeter + 15).coerceAtMost(100)
         val nextBattle = battle.copy(
@@ -381,7 +397,7 @@ object CombatEngine {
     fun heroUsePotion(slot: SaveSlot, battle: BattleState): Pair<SaveSlot, BattleState> {
         if (slot.potions <= 0L) return slot to battle
         val healAmt = 40
-        val newHp = minOf(slot.maxHp.toInt(), slot.hp.toInt() + healAmt)
+        val newHp = minOf(slot.effectiveMaxHp(), slot.hp.toInt() + healAmt)
         val updatedSlot = slot.copy(hp = newHp.toLong(), potions = slot.potions - 1L)
         return updatedSlot to battle.copy(
             isHeroDefending = false,
@@ -402,7 +418,7 @@ object CombatEngine {
     fun heroUseEther(slot: SaveSlot, battle: BattleState): Pair<SaveSlot, BattleState> {
         if (slot.ethers <= 0L) return slot to battle
         val mpAmt = 22
-        val newMp = minOf(slot.maxMp.toInt(), slot.mp.toInt() + mpAmt)
+        val newMp = minOf(slot.effectiveMaxMp(), slot.mp.toInt() + mpAmt)
         val updatedSlot = slot.copy(mp = newMp.toLong(), ethers = slot.ethers - 1L)
         return updatedSlot to battle.copy(
             isHeroDefending = false,
@@ -422,7 +438,11 @@ object CombatEngine {
 
     fun heroUseElixir(slot: SaveSlot, battle: BattleState): Pair<SaveSlot, BattleState> {
         if (slot.elixirs <= 0L) return slot to battle
-        val updatedSlot = slot.copy(hp = slot.maxHp, mp = slot.maxMp, elixirs = slot.elixirs - 1L)
+        val updatedSlot = slot.copy(
+            hp = slot.effectiveMaxHp().toLong(),
+            mp = slot.effectiveMaxMp().toLong(),
+            elixirs = slot.elixirs - 1L
+        )
         return updatedSlot to battle.copy(
             isHeroDefending = false,
             isHeroTurn = false,
@@ -536,7 +556,9 @@ object CombatEngine {
             ParryOutcome.GUARD -> 0.55f
             ParryOutcome.NONE -> 1.0f
         }
-        val effectiveFactor = minOf(guardFactor, parryFactor)
+        val accessoryId = slot.effectiveAccessoryId()
+        val guardWardFactor = if (accessoryId == "vanguard_dawn_emblem") 0.85f else 1.0f
+        val effectiveFactor = minOf(guardFactor, parryFactor) * guardWardFactor
         val dmg = max(2, (raw * effectiveFactor * (rng.nextFloat() * 0.18f + 0.91f)).roundToInt())
 
         val newHp = max(0, slot.hp.toInt() - dmg)
@@ -556,13 +578,18 @@ object CombatEngine {
         val popup: FloatingDamage
 
         if (parryOutcome == ParryOutcome.PERFECT_PARRY && newHp > 0) {
-            val counterDmg = max(6, (slot.totalAtk() * 0.78f - battle.enemy.def * 0.25f).roundToInt())
+            val parryRelicMult = when (accessoryId) {
+                "vanguard_lion_signet" -> 1.20f
+                "vanguard_dawn_emblem" -> 1.30f
+                else -> 1.0f
+            }
+            val counterDmg = max(6, ((slot.totalAtk() * 0.78f - battle.enemy.def * 0.25f) * parryRelicMult).roundToInt())
             nextEnemyHp = max(0, battle.enemyHp - counterDmg)
             val breakResult = applyShieldDamage(battle, 1, nextEnemyHp)
             nextShields = breakResult.first
             nowBroken = breakResult.second
             if (nowBroken) burstGain += 16
-            updatedSlot = updatedSlot.copy(mp = minOf(updatedSlot.maxMp, updatedSlot.mp + 10L))
+            updatedSlot = updatedSlot.copy(mp = minOf(updatedSlot.effectiveMaxMp().toLong(), updatedSlot.mp + 10L))
             enemyVfx = VfxType.PARRY_COUNTER
             logText = "PERFECT PARRY! -$dmg HP, Counter Riposte for $counterDmg dmg (+10 MP)!"
             popup = FloatingDamage(
@@ -642,13 +669,16 @@ object CombatEngine {
         val evolved = slot.copy(
             classTier = bonus.nextTier.toLong(),
             maxHp = newMaxHp,
-            hp = newMaxHp,
             maxMp = newMaxMp,
-            mp = newMaxMp,
             atk = slot.atk + bonus.bonusAtk,
             def = slot.def + bonus.bonusDef,
             spd = slot.spd + bonus.bonusSpd
-        )
+        ).let { s ->
+            s.copy(
+                hp = s.effectiveMaxHp().toLong(),
+                mp = s.effectiveMaxMp().toLong()
+            )
+        }
         return evolved to bonus
     }
 
@@ -701,13 +731,16 @@ object CombatEngine {
                 level = nextLevel,
                 xp = newSlot.xp - needed,
                 maxHp = newMaxHp,
-                hp = newMaxHp,
                 maxMp = newMaxMp,
-                mp = newMaxMp,
                 atk = newSlot.atk + 3L,
                 def = newSlot.def + 2L,
                 spd = newSlot.spd + 2L
-            )
+            ).let { s ->
+                s.copy(
+                    hp = s.effectiveMaxHp().toLong(),
+                    mp = s.effectiveMaxMp().toLong()
+                )
+            }
             leveledUpTo = nextLevel.toInt()
         }
 

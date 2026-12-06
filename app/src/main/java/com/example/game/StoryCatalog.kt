@@ -95,19 +95,19 @@ object StoryCatalog {
             id = "lore_aether_crown",
             title = "Chronicle of the Aether Crown",
             zone = MapZone.OAKHAVEN_VILLAGE,
-            tabletX = 11,
+            tabletX = 10,
             tabletY = 9,
-            summary = "Carved beside Oakhaven Plaza's stone rune medallion.",
+            summary = "Carved beside Oakhaven Square's glowing Crystal Well.",
             inscription = "Three centuries past, the First Dawn Forgers bound falling Starstone into a golden Crown, raising three Seals to shield Pixel Vale from the Abyssal Wyrms."
         ),
         LoreEntry(
             id = "lore_oakhaven_founders",
             title = "Oakhaven Hearthstone",
             zone = MapZone.OAKHAVEN_VILLAGE,
-            tabletX = 13,
-            tabletY = 14,
-            summary = "Standing along Oakhaven's southern canopy overlook.",
-            inscription = "Founded where river mana meets the forest roots, Oakhaven's Lantern Well draws calm light from the Canopy—sheltering townsfolk when northern storms awaken."
+            tabletX = 15,
+            tabletY = 15,
+            summary = "Standing beside Starlight Inn's eastern lantern path.",
+            inscription = "Founded where river mana meets the forest roots, Oakhaven's Crystal Well draws calm light from the Canopy—sheltering villagers when northern storms awaken."
         ),
         LoreEntry(
             id = "lore_heartwood_pact",
@@ -123,7 +123,7 @@ object StoryCatalog {
             title = "Order of the Spellblade",
             zone = MapZone.WHISPERING_WOODS,
             tabletX = 12,
-            tabletY = 6,
+            tabletY = 7,
             summary = "Carved stone lantern beside the northern forest clearing.",
             inscription = "Only warriors who wove both steel and flame could pierce an Abyssal Wyrm's obsidian scales. Their dual arts endure in every hero who evolves through battle."
         ),
@@ -131,8 +131,8 @@ object StoryCatalog {
             id = "lore_wyrm_seal",
             title = "Epitaph of Crimson Wyrm Malakor",
             zone = MapZone.OBSIDIAN_CRYPT,
-            tabletX = 9,
-            tabletY = 11,
+            tabletX = 10,
+            tabletY = 10,
             summary = "Glowing cyan rune plinth at the Sanctuary's central span.",
             inscription = "Here slumbers Malakor, Sovereign of Ash. When the forest seal falls silent, beware his Dread Flame—raise an Aegis Guard before the third beat strikes."
         )
@@ -142,12 +142,12 @@ object StoryCatalog {
         ChapterInfo(
             number = 1,
             title = "Chapter I: Shadows Over Oakhaven",
-            synopsis = "A crimson tremor fractured the Aether Crown above Oakhaven. Gather supplies, consult Elder Rowan, and prepare to cross the northern gate.",
+            synopsis = "A crimson tremor shook your quiet childhood cottage. Check your keepsake supplies, step outside into Oakhaven, and consult Elder Rowan by the Crystal Well.",
             objectives = listOf(
-                StoryMilestone("ms_awakening", "Witness the tremor at Oakhaven Village") {
+                StoryMilestone("ms_awakening", "Awaken inside your Oakhaven cottage") {
                     CUTSCENE_PROLOGUE in it.seenCutscenes || it.questStage >= 1L
                 },
-                StoryMilestone("ms_elder", "Receive Elder Rowan's briefing at Lantern Square") {
+                StoryMilestone("ms_elder", "Receive Elder Rowan's briefing at the Crystal Well") {
                     it.questStage >= 1L
                 },
                 StoryMilestone("ms_village_lore", "Inspect a Rune Tablet in Oakhaven Village") {
@@ -222,42 +222,35 @@ object StoryCatalog {
                 id = CUTSCENE_PROLOGUE,
                 chapterNumber = 1,
                 chapterTitle = "CHAPTER I",
-                chapterSubtitle = "Shadows Over Oakhaven",
+                chapterSubtitle = "Orphan of Oakhaven",
                 beats = listOf(
                     CutsceneBeat(
+                        speaker = hero,
+                        roleTitle = classTitle,
+                        portrait = PortraitKind.HERO,
+                        mood = PortraitMood.WORRIED,
+                        text = "Ngh...! Even the oak rafters of my little cottage shook... Since I grew up alone here as a child, I've never seen crimson sparks light the northern ridge!"
+                    ),
+                    CutsceneBeat(
                         speaker = "Elder Rowan",
-                        roleTitle = "Keeper of the Lantern Well",
+                        roleTitle = "Keeper of the Crystal Well",
                         portrait = PortraitKind.ELDER_ROWAN,
                         mood = PortraitMood.WORRIED,
-                        text = "Did you feel that tremor, $hero? Crimson sparks just fell across the northern ridge—the Aether Crown has fractured!"
+                        text = "$hero! Are you alright inside your cottage? The Aether Crown just fractured above Whispering Woods—three ancient seals bind Crimson Wyrm Malakor!"
+                    ),
+                    CutsceneBeat(
+                        speaker = "Innkeeper Mira",
+                        roleTitle = "Starlight Inn",
+                        portrait = PortraitKind.INNKEEPER_MIRA,
+                        mood = PortraitMood.WORRIED,
+                        text = "Travelers fleeing the northern gate say monsters are growing bold! Stop inside Gareth's Ember Forge or my Starlight Inn whenever you need gear or rest."
                     ),
                     CutsceneBeat(
                         speaker = hero,
                         roleTitle = classTitle,
                         portrait = PortraitKind.HERO,
                         mood = PortraitMood.DETERMINED,
-                        text = "The woods beyond the gate turned restless in an instant. Something deep beneath the Canopy is stirring."
-                    ),
-                    CutsceneBeat(
-                        speaker = "Elder Rowan",
-                        roleTitle = "Keeper of the Lantern Well",
-                        portrait = PortraitKind.ELDER_ROWAN,
-                        mood = PortraitMood.MYSTERIOUS,
-                        text = "Three ancient seals bind Crimson Wyrm Malakor beneath the Obsidian Crypt. If the forest seal falls, Oakhaven will burn."
-                    ),
-                    CutsceneBeat(
-                        speaker = "Innkeeper Mira",
-                        roleTitle = "Oakhaven Hearth Inn",
-                        portrait = PortraitKind.INNKEEPER_MIRA,
-                        mood = PortraitMood.WORRIED,
-                        text = "Travelers fleeing the rope bridge said a thorny colossus blocks the path! Gear up at Gareth's Forge before marching north."
-                    ),
-                    CutsceneBeat(
-                        speaker = "Elder Rowan",
-                        roleTitle = "Keeper of the Lantern Well",
-                        portrait = PortraitKind.ELDER_ROWAN,
-                        mood = PortraitMood.CALM,
-                        text = "Speak with me beside the Lantern Well when you are ready, and read the stone tablets to learn our Vale's history."
+                        text = "Oakhaven raised me when I had no family left. I'll grab my childhood keepsake supplies, step out onto the square, and meet Elder Rowan by the Crystal Well!"
                     )
                 )
             )

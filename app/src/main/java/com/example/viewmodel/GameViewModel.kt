@@ -80,6 +80,19 @@ private fun noticeDialogue(
     beats = listOf(CutsceneBeat(speaker, roleTitle, portrait, mood, message))
 )
 
+enum class TransitionPhase {
+    NONE,
+    FADING_OUT,
+    FADING_IN,
+    BANNER_HOLD
+}
+
+data class ZoneTransitionState(
+    val phase: TransitionPhase = TransitionPhase.NONE,
+    val zone: MapZone = MapZone.HERO_COTTAGE,
+    val subtitle: String = ""
+)
+
 data class RpgUiState(
     val screenMode: ScreenMode = ScreenMode.TITLE_SLOTS,
     val activeSlot: SaveSlot? = null,
@@ -89,6 +102,7 @@ data class RpgUiState(
     val pendingBossBattle: BossEncounterNode? = null,
     val activeLoreModal: Pair<LoreEntry, Boolean>? = null,
     val evolutionCeremony: EvolutionBonus? = null,
+    val zoneTransition: ZoneTransitionState = ZoneTransitionState(),
     val showShopDialog: Boolean = false,
     val showCampMenu: Boolean = false,
     val showJournalDialog: Boolean = false,
@@ -129,6 +143,7 @@ class GameViewModel(
 
     private var enemyTurnJob: Job? = null
     private var bannerJob: Job? = null
+    private var transitionJob: Job? = null
     private var telegraphStartMs: Long = 0L
     private var pendingParryOutcome: ParryOutcome = ParryOutcome.NONE
 
@@ -159,6 +174,7 @@ class GameViewModel(
                 outfitStyle = outfitStyle
             )
             result.onSuccess { created ->
+                transitionJob?.cancel()
                 val prologue = StoryCatalog.buildCutscene(StoryCatalog.CUTSCENE_PROLOGUE, created)
                 _uiState.update {
                     it.copy(
@@ -169,6 +185,7 @@ class GameViewModel(
                         activeCutscene = prologue,
                         pendingBossBattle = null,
                         activeLoreModal = null,
+                        zoneTransition = ZoneTransitionState(),
                         showJournalDialog = false,
                         defeatedRoamingEnemies = emptySet(),
                         activeRoamingEnemyId = null,
@@ -242,7 +259,7 @@ class GameViewModel(
         }
     }
 
-    fun triggerRoamingEnemyEncounter(spawn: RoamingEnemySpawn) {
+    fun triggerRoamingEnemyEncounter(spawn: RoamingEnemySpawn, isAmbush: Boolean = false) {
         val state = _uiState.value
         if (state.screenMode != ScreenMode.WORLD || hasBlockingOverlay(state)) return
         if (spawn.id in state.defeatedRoamingEnemies) return
@@ -251,7 +268,11 @@ class GameViewModel(
         val zone = MapZone.fromId(slot.mapId)
         if (!zone.isDangerZone) return
 
-        val battle = CombatEngine.startBattle(spawn.enemyKind, slot.totalSpd())
+        val battle = CombatEngine.startBattle(
+            enemyKind = spawn.enemyKind,
+            heroSpd = slot.totalSpd(),
+            enemyAmbush = isAmbush
+        )
         RpgAudioEngine.playSfx(SfxKind.SWING)
         _uiState.update {
             it.copy(
@@ -269,6 +290,7 @@ class GameViewModel(
 
     fun returnToTitle() {
         enemyTurnJob?.cancel()
+        transitionJob?.cancel()
         val current = _uiState.value.activeSlot
         if (current != null) {
             persistSlot(current, announce = false)
@@ -278,6 +300,7 @@ class GameViewModel(
                 screenMode = ScreenMode.TITLE_SLOTS,
                 battleState = null,
                 dialogue = null,
+                zoneTransition = ZoneTransitionState(),
                 showShopDialog = false,
                 showCampMenu = false
             )
@@ -328,14 +351,17 @@ class GameViewModel(
             }
             DialogueActionKind.INN_REST -> {
                 RpgAudioEngine.playSfx(SfxKind.HEAL)
-                val rested = slot.copy(hp = slot.maxHp, mp = slot.maxMp)
+                val rested = slot.copy(
+                    hp = slot.effectiveMaxHp().toLong(),
+                    mp = slot.effectiveMaxMp().toLong()
+                )
                 _uiState.update {
                     it.copy(
                         activeSlot = rested,
                         defeatedRoamingEnemies = emptySet(),
                         dialogue = noticeDialogue(
                             speaker = "Innkeeper Mira",
-                            roleTitle = "Oakhaven Hearth Inn",
+                            roleTitle = "Starlight Inn",
                             portrait = PortraitKind.INNKEEPER_MIRA,
                             mood = PortraitMood.TRIUMPHANT,
                             message = "All rested up, ${slot.heroName}! HP and MP are completely restored and your journal is saved."
@@ -456,13 +482,24 @@ class GameViewModel(
         }
     }
 
+    private fun zoneSubtitle(zone: MapZone): String = when (zone) {
+        MapZone.HERO_COTTAGE -> "Childhood Sanctuary"
+        MapZone.OAKHAVEN_VILLAGE -> "Safe Haven • Village Square"
+        MapZone.BLACKSMITH_INTERIOR -> "Ember Forge & Armory"
+        MapZone.INN_INTERIOR -> "Starlight Hearth & Rest"
+        MapZone.WHISPERING_WOODS -> "Wilderness • Danger Zone"
+        MapZone.OBSIDIAN_CRYPT -> "Abyssal Sanctum • Danger Zone"
+    }
+
     private fun hasBlockingOverlay(state: RpgUiState): Boolean =
         state.dialogue != null ||
             state.activeCutscene != null ||
             state.activeLoreModal != null ||
             state.showShopDialog ||
             state.showCampMenu ||
-            state.showJournalDialog
+            state.showJournalDialog ||
+            state.zoneTransition.phase == TransitionPhase.FADING_OUT ||
+            state.zoneTransition.phase == TransitionPhase.FADING_IN
 
     fun moveHero(direction: Direction) {
         val state = _uiState.value
@@ -531,32 +568,71 @@ class GameViewModel(
                 }
                 return
             }
-            RpgAudioEngine.playSfx(SfxKind.MAGIC)
+            val isBuildingDoor = portal.targetZone.isInterior || zone.isInterior
+            RpgAudioEngine.playSfx(if (isBuildingDoor) SfxKind.STEP else SfxKind.MAGIC)
+            val targetZone = portal.targetZone
+            val targetSubtitle = zoneSubtitle(targetZone)
             val warpedSlot = turnedSlot.copy(
-                mapId = portal.targetZone.id,
+                mapId = targetZone.id,
                 posX = portal.targetX.toLong(),
                 posY = portal.targetY.toLong()
             )
-            val enterCutsceneId = when (portal.targetZone) {
+            val enterCutsceneId = when (targetZone) {
                 MapZone.WHISPERING_WOODS -> StoryCatalog.CUTSCENE_ENTER_WOODS
                 MapZone.OBSIDIAN_CRYPT -> StoryCatalog.CUTSCENE_ENTER_CRYPT
-                MapZone.OAKHAVEN_VILLAGE -> null
+                else -> null
             }
             val enterCutscene = if (enterCutsceneId != null && enterCutsceneId !in warpedSlot.seenCutscenes) {
                 StoryCatalog.buildCutscene(enterCutsceneId, warpedSlot)
             } else null
 
+            transitionJob?.cancel()
             _uiState.update {
                 it.copy(
-                    activeSlot = warpedSlot,
-                    walkStepCount = it.walkStepCount + 1,
-                    stepsSinceLastBattle = 0,
-                    defeatedRoamingEnemies = emptySet(),
-                    activeCutscene = enterCutscene
+                    activeSlot = turnedSlot,
+                    zoneTransition = ZoneTransitionState(
+                        phase = TransitionPhase.FADING_OUT,
+                        zone = targetZone,
+                        subtitle = targetSubtitle
+                    )
                 )
             }
-            persistSlot(warpedSlot, announce = false)
-            showBanner("Entered ${portal.targetZone.displayName}")
+            transitionJob = viewModelScope.launch {
+                delay(220L)
+                _uiState.update {
+                    it.copy(
+                        activeSlot = warpedSlot,
+                        walkStepCount = it.walkStepCount + 1,
+                        stepsSinceLastBattle = 0,
+                        defeatedRoamingEnemies = emptySet(),
+                        activeCutscene = enterCutscene,
+                        zoneTransition = ZoneTransitionState(
+                            phase = TransitionPhase.FADING_IN,
+                            zone = targetZone,
+                            subtitle = targetSubtitle
+                        )
+                    )
+                }
+                persistSlot(warpedSlot, announce = false)
+                delay(260L)
+                _uiState.update {
+                    it.copy(
+                        zoneTransition = ZoneTransitionState(
+                            phase = TransitionPhase.BANNER_HOLD,
+                            zone = targetZone,
+                            subtitle = targetSubtitle
+                        )
+                    )
+                }
+                delay(1550L)
+                _uiState.update {
+                    if (it.zoneTransition.zone == targetZone && it.zoneTransition.phase == TransitionPhase.BANNER_HOLD) {
+                        it.copy(zoneTransition = ZoneTransitionState())
+                    } else {
+                        it
+                    }
+                }
+            }
             return
         }
 
@@ -620,7 +696,7 @@ class GameViewModel(
             in 40..74 -> EnemyKind.SHADOW_WISP
             else -> EnemyKind.OBSIDIAN_GOLEM
         }
-        MapZone.OAKHAVEN_VILLAGE -> EnemyKind.MOSS_SLIME
+        else -> EnemyKind.MOSS_SLIME
     }
 
     fun interactInFront() {
@@ -711,11 +787,18 @@ class GameViewModel(
                 if (chest.ethers > 0) lootParts += "${chest.ethers} Ether(s)"
                 if (chest.elixirs > 0) lootParts += "${chest.elixirs} Elixir(s)"
                 var newOwned = slot.ownedGear
-                if (chest.gearId != null && chest.gearId !in newOwned) {
-                    newOwned = newOwned + chest.gearId
-                    val gearName = (GameCatalog.weapons + GameCatalog.armors)
-                        .firstOrNull { it.id == chest.gearId }?.name ?: chest.gearId
-                    lootParts += gearName
+                if (chest.gearId != null) {
+                    val rawGear = GameCatalog.gearById(chest.gearId)
+                    val resolvedGear = if (rawGear.isCompatibleWith(slot.heroClassEnum())) {
+                        rawGear
+                    } else {
+                        val tier = if (chest.id.contains("crypt")) 2 else 1
+                        GameCatalog.classTierRewardGear(slot.heroClassEnum(), tier)
+                    }
+                    if (resolvedGear.id !in newOwned) {
+                        newOwned = newOwned + resolvedGear.id
+                    }
+                    lootParts += resolvedGear.name
                 }
                 val updated = slot.copy(
                     gold = slot.gold + chest.gold,
@@ -747,7 +830,10 @@ class GameViewModel(
             map.campfires.any { it.first == fx && it.second == fy }
         ) {
             RpgAudioEngine.playSfx(SfxKind.HEAL)
-            val healed = slot.copy(hp = slot.maxHp, mp = slot.maxMp)
+            val healed = slot.copy(
+                hp = slot.effectiveMaxHp().toLong(),
+                mp = slot.effectiveMaxMp().toLong()
+            )
             _uiState.update {
                 it.copy(
                     activeSlot = healed,
@@ -830,6 +916,11 @@ class GameViewModel(
 
     fun buyGear(gear: GearItem) {
         val slot = _uiState.value.activeSlot ?: return
+        val cls = slot.heroClassEnum()
+        if (!gear.isCompatibleWith(cls)) {
+            showBanner("${cls.displayName} cannot equip ${gear.name}!")
+            return
+        }
         if (gear.id in slot.ownedGear) {
             equipGear(gear)
             return
@@ -839,11 +930,16 @@ class GameViewModel(
             return
         }
         RpgAudioEngine.playSfx(SfxKind.UI_CLICK)
-        val updated = slot.copy(
+        val rawUpdated = slot.copy(
             gold = slot.gold - gear.price,
             ownedGear = slot.ownedGear + gear.id,
             weaponId = if (gear.slot == GearSlot.WEAPON) gear.id else slot.weaponId,
-            armorId = if (gear.slot == GearSlot.ARMOR) gear.id else slot.armorId
+            armorId = if (gear.slot == GearSlot.ARMOR) gear.id else slot.armorId,
+            accessoryId = if (gear.slot == GearSlot.ACCESSORY) gear.id else slot.effectiveAccessoryId()
+        )
+        val updated = rawUpdated.copy(
+            hp = minOf(rawUpdated.hp, rawUpdated.effectiveMaxHp().toLong()),
+            mp = minOf(rawUpdated.mp, rawUpdated.effectiveMaxMp().toLong())
         )
         _uiState.update { it.copy(activeSlot = updated) }
         persistSlot(updated, announce = false)
@@ -852,13 +948,24 @@ class GameViewModel(
 
     fun equipGear(gear: GearItem) {
         val slot = _uiState.value.activeSlot ?: return
+        val cls = slot.heroClassEnum()
+        if (!gear.isCompatibleWith(cls)) {
+            showBanner("${cls.displayName} cannot equip ${gear.name}!")
+            return
+        }
         if (gear.id !in slot.ownedGear) return
         RpgAudioEngine.playSfx(SfxKind.UI_CLICK)
-        val updated = slot.copy(
+        val rawUpdated = slot.copy(
             weaponId = if (gear.slot == GearSlot.WEAPON) gear.id else slot.weaponId,
-            armorId = if (gear.slot == GearSlot.ARMOR) gear.id else slot.armorId
+            armorId = if (gear.slot == GearSlot.ARMOR) gear.id else slot.armorId,
+            accessoryId = if (gear.slot == GearSlot.ACCESSORY) gear.id else slot.effectiveAccessoryId()
+        )
+        val updated = rawUpdated.copy(
+            hp = minOf(rawUpdated.hp, rawUpdated.effectiveMaxHp().toLong()),
+            mp = minOf(rawUpdated.mp, rawUpdated.effectiveMaxMp().toLong())
         )
         _uiState.update { it.copy(activeSlot = updated) }
+        persistSlot(updated, announce = false)
         showBanner("Equipped ${gear.name}")
     }
 
@@ -882,10 +989,11 @@ class GameViewModel(
 
     fun useWorldPotion() {
         val slot = _uiState.value.activeSlot ?: return
-        if (slot.potions <= 0L || slot.hp >= slot.maxHp) return
+        val capHp = slot.effectiveMaxHp().toLong()
+        if (slot.potions <= 0L || slot.hp >= capHp) return
         RpgAudioEngine.playSfx(SfxKind.HEAL)
         val updated = slot.copy(
-            hp = minOf(slot.maxHp, slot.hp + 38L),
+            hp = minOf(capHp, slot.hp + 38L),
             potions = slot.potions - 1L
         )
         _uiState.update { it.copy(activeSlot = updated) }
@@ -894,10 +1002,11 @@ class GameViewModel(
 
     fun useWorldEther() {
         val slot = _uiState.value.activeSlot ?: return
-        if (slot.ethers <= 0L || slot.mp >= slot.maxMp) return
+        val capMp = slot.effectiveMaxMp().toLong()
+        if (slot.ethers <= 0L || slot.mp >= capMp) return
         RpgAudioEngine.playSfx(SfxKind.HEAL)
         val updated = slot.copy(
-            mp = minOf(slot.maxMp, slot.mp + 20L),
+            mp = minOf(capMp, slot.mp + 20L),
             ethers = slot.ethers - 1L
         )
         _uiState.update { it.copy(activeSlot = updated) }
@@ -1100,12 +1209,12 @@ class GameViewModel(
     fun recoverFromDefeat() {
         val slot = _uiState.value.activeSlot ?: return
         val revived = slot.copy(
-            mapId = MapZone.OAKHAVEN_VILLAGE.id,
-            posX = 12L,
-            posY = 8L,
-            facing = Direction.UP.name,
-            hp = maxOf(10L, slot.maxHp / 2L),
-            mp = maxOf(5L, slot.maxMp / 2L)
+            mapId = MapZone.INN_INTERIOR.id,
+            posX = 9L,
+            posY = 6L,
+            facing = Direction.LEFT.name,
+            hp = maxOf(10L, slot.effectiveMaxHp() / 2L),
+            mp = maxOf(5L, slot.effectiveMaxMp() / 2L)
         )
         _uiState.update {
             it.copy(
@@ -1116,10 +1225,10 @@ class GameViewModel(
                 activeRoamingEnemyId = null,
                 dialogue = noticeDialogue(
                     speaker = "Innkeeper Mira",
-                    roleTitle = "Oakhaven Hearth Inn",
+                    roleTitle = "Starlight Inn",
                     portrait = PortraitKind.INNKEEPER_MIRA,
                     mood = PortraitMood.WORRIED,
-                    message = "You were rescued and brought back to Oakhaven Inn! Rest at the hearth or visit Blacksmith Gareth before venturing out again."
+                    message = "You were rescued and carried to Starlight Inn! Rest by the hearth or head north to Ember Forge before venturing out again."
                 )
             )
         }

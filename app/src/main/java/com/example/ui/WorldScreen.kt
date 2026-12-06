@@ -108,7 +108,8 @@ import com.example.ui.AnimeWorldArt.drawOverworldAtmosphere
 import com.example.ui.AnimeWorldArt.drawOverworldBoss
 import com.example.ui.AnimeWorldArt.drawRoamingEnemy
 import com.example.ui.AnimeWorldArt.drawRunDustPuffs
-import com.example.ui.AnimeWorldArt.heroChibiSprite
+import com.example.ui.AnimeWorldArt.heroSpriteSheet
+import com.example.ui.AnimeWorldArt.heroVerticalSpriteSheet
 import com.example.ui.theme.ArcaneMp
 import com.example.ui.theme.ArcaneMpDark
 import com.example.ui.theme.CardSlateElevated
@@ -144,7 +145,7 @@ fun WorldScreen(
     onMove: (Direction) -> Unit,
     onStepToTile: (Int, Int, Direction) -> Unit,
     onInteract: () -> Unit,
-    onEncounterRoamingEnemy: (RoamingEnemySpawn) -> Unit,
+    onEncounterRoamingEnemy: (RoamingEnemySpawn, Boolean) -> Unit,
     onAdvanceDialogue: () -> Unit,
     onSelectDialogueChoice: (DialogueChoice) -> Unit,
     onDismissDialogue: () -> Unit,
@@ -183,21 +184,28 @@ fun WorldScreen(
     val isMuted by RpgAudioEngine.isMuted.collectAsStateWithLifecycle()
     val showJoystick by GameSettingsState.showBallJoystick.collectAsStateWithLifecycle()
 
-    val worldContext = LocalContext.current
     val zone = MapZone.fromId(slot.mapId)
     val mapDef = remember(zone) { WorldMaps.byZone(zone) }
     val activeChapter = remember(slot) { StoryCatalog.currentChapter(slot) }
-    val zoneMapBitmap = remember(zone) { AnimeWorldArt.zoneMapBitmap(worldContext, zone) }
-    val npcChibiBmps = remember {
-        NpcRole.entries.associateWith { role -> AnimeWorldArt.npcChibiSprite(worldContext, role) }
-    }
+    val zoneMapBitmap = AnimeWorldArt.rememberZoneMapBitmap(zone)
+    val npcChibiBmps = AnimeWorldArt.rememberNpcChibiSprites()
 
     val runInteractionSource = remember { MutableInteractionSource() }
     val isRunButtonPressed by runInteractionSource.collectIsPressedAsState()
 
-    // 60fps continuous world time + smooth sub-tile analog hero movement & roaming monster patrols
+    // 60fps continuous world time + smooth sub-tile analog hero movement & roaming monster aggro AI
     var timeSec by remember { mutableFloatStateOf(0f) }
-    var roamTimeSec by remember(slot.id, slot.mapId) { mutableFloatStateOf(0f) }
+    val roamingStates = remember(slot.id, slot.mapId) {
+        mapDef.roamingEnemies.map {
+            RoamingEnemyRuntime(
+                spawn = it,
+                x = it.homeX.toFloat(),
+                y = it.homeY.toFloat(),
+                patrolClock = 0f,
+                isAlerted = false
+            )
+        }
+    }
     var heroFloatX by remember(slot.id, slot.mapId) { mutableFloatStateOf(slot.posX.toFloat()) }
     var heroFloatY by remember(slot.id, slot.mapId) { mutableFloatStateOf(slot.posY.toFloat()) }
     var joyVecX by remember { mutableFloatStateOf(0f) }
@@ -251,7 +259,6 @@ fun WorldScreen(
                         motionModeState = HeroMotionMode.IDLE
                         blockedFrames = 0
                     } else {
-                        roamTimeSec += dt
                         val jMag = hypot(joyVecX.toDouble(), joyVecY.toDouble()).toFloat()
                         var vx = 0f
                         var vy = 0f
@@ -361,17 +368,52 @@ fun WorldScreen(
                             blockedFrames = 0
                         }
 
-                        // Check roaming enemy proximity/contact in danger zones
-                        if (latestMap.zone.isDangerZone && System.currentTimeMillis() >= latestGraceUntil) {
-                            val collided = latestMap.roamingEnemies.firstOrNull { spawn ->
-                                if (spawn.id in latestDefeatedRoaming) return@firstOrNull false
-                                val (ex, ey) = roamingEnemyWorldPos(spawn, roamTimeSec)
-                                hypot((heroFloatX - ex).toDouble(), (heroFloatY - ey).toDouble()).toFloat() <= 0.72f
+                        // Roaming enemy aggro chase AI & first-strike ambush in danger zones
+                        if (latestMap.zone.isDangerZone) {
+                            val graceActive = System.currentTimeMillis() < latestGraceUntil
+                            val defeated = latestSlot.defeatedBosses
+                            var collidedAmbush: RoamingEnemySpawn? = null
+                            for (enemy in roamingStates) {
+                                if (enemy.spawn.id in latestDefeatedRoaming) continue
+                                enemy.patrolClock += dt
+                                val (patrolX, patrolY) = roamingEnemyWorldPos(enemy.spawn, enemy.patrolClock)
+                                val distToHero = hypot((heroFloatX - enemy.x).toDouble(), (heroFloatY - enemy.y).toDouble()).toFloat()
+                                val distFromHome = hypot((enemy.x - enemy.spawn.homeX).toDouble(), (enemy.y - enemy.spawn.homeY).toDouble()).toFloat()
+
+                                val shouldChase = !graceActive && distToHero <= 3.5f && distFromHome <= 5.5f
+                                enemy.isAlerted = shouldChase
+
+                                val targetX = if (shouldChase) heroFloatX else patrolX
+                                val targetY = if (shouldChase) heroFloatY else patrolY
+                                val speed = if (shouldChase) {
+                                    enemy.spawn.speedTilesPerSec * 1.48f
+                                } else {
+                                    enemy.spawn.speedTilesPerSec * 1.18f
+                                }
+                                val dx = targetX - enemy.x
+                                val dy = targetY - enemy.y
+                                val moveDist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                                if (moveDist > 0.04f) {
+                                    val step = (speed * dt).coerceAtMost(moveDist)
+                                    val candX = enemy.x + (dx / moveDist) * step
+                                    if (WorldCollision.canStandSubTile(latestMap, defeated, candX, enemy.y)) {
+                                        enemy.x = candX
+                                    }
+                                    val candY = enemy.y + (dy / moveDist) * step
+                                    if (WorldCollision.canStandSubTile(latestMap, defeated, enemy.x, candY)) {
+                                        enemy.y = candY
+                                    }
+                                }
+
+                                val postDist = hypot((heroFloatX - enemy.x).toDouble(), (heroFloatY - enemy.y).toDouble()).toFloat()
+                                if (!graceActive && postDist <= 0.72f && collidedAmbush == null) {
+                                    collidedAmbush = enemy.spawn
+                                }
                             }
-                            if (collided != null) {
+                            if (collidedAmbush != null) {
                                 tapTarget = null
                                 motionModeState = HeroMotionMode.IDLE
-                                latestEncounterRoaming(collided)
+                                latestEncounterRoaming(collidedAmbush, true)
                             }
                         }
                     }
@@ -427,37 +469,20 @@ fun WorldScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val context = LocalContext.current
-                val heroClass = slot.heroClassEnum()
-                val hudFaceBmp = remember(heroClass) {
-                    AnimePortraitProvider.resolvePortraitBitmap(
-                        context = context,
-                        kind = PortraitKind.HERO,
-                        heroClass = heroClass
-                    )
-                }
-                if (hudFaceBmp != null) {
-                    Image(
-                        bitmap = hudFaceBmp,
-                        contentDescription = "${slot.heroName} portrait",
-                        contentScale = ContentScale.Crop,
-                        filterQuality = FilterQuality.High,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.5.dp, SunlitGold, RoundedCornerShape(12.dp))
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(id = heroClass.portraitRes()),
-                        contentDescription = "${slot.heroName} portrait",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.5.dp, SunlitGold, RoundedCornerShape(12.dp))
-                    )
-                }
+                HeroAppearanceBustCanvas(
+                    heroClass = slot.heroClassEnum(),
+                    gender = slot.gender,
+                    race = slot.race,
+                    hairStyle = slot.hairStyle,
+                    hairColor = slot.hairColor,
+                    eyeColor = slot.eyeColor,
+                    faceFeature = slot.faceFeature,
+                    outfitStyle = slot.outfitStyle,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.5.dp, SunlitGold, RoundedCornerShape(12.dp))
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -483,7 +508,7 @@ fun WorldScreen(
                         PixelStatBar(
                             label = "HP",
                             current = slot.hp.toInt(),
-                            max = slot.maxHp.toInt(),
+                            max = slot.effectiveMaxHp(),
                             fillColor = EmeraldHp,
                             trackColor = EmeraldHpDark,
                             modifier = Modifier.weight(1f)
@@ -491,7 +516,7 @@ fun WorldScreen(
                         PixelStatBar(
                             label = "MP",
                             current = slot.mp.toInt(),
-                            max = slot.maxMp.toInt(),
+                            max = slot.effectiveMaxMp(),
                             fillColor = ArcaneMp,
                             trackColor = ArcaneMpDark,
                             modifier = Modifier.weight(1f)
@@ -647,8 +672,9 @@ fun WorldScreen(
                 val activeMotionMode = motionModeState
                 val activeStride = strideAccum
 
-                val currentContext = LocalContext.current
-                val overworldHeroBmp = heroChibiSprite(currentContext, slot.heroClassEnum())
+                val heroClassEnum = slot.heroClassEnum()
+                val overworldHeroBmp = AnimeWorldArt.rememberHeroSpriteSheet(heroClassEnum, slot.gender)
+                val verticalHeroBmp = AnimeWorldArt.rememberHeroVerticalSpriteSheet(heroClassEnum, slot.gender)
 
                 val camX = (heroX + 0.5f - tilesX / 2f).coerceIn(0f, (mapDef.width - tilesX).coerceAtLeast(0f))
                 val camY = (heroY + 0.5f - tilesY / 2f).coerceIn(0f, (mapDef.height - tilesY).coerceAtLeast(0f))
@@ -737,16 +763,15 @@ fun WorldScreen(
                                 timeSec = timeSec
                             )
                         }
-                        mapDef.roamingEnemies.forEach { spawn ->
-                            if (spawn.id !in defeatedRoamingEnemies) {
-                                val (ex, ey) = roamingEnemyWorldPos(spawn, roamTimeSec)
-                                if (ey.roundToInt().coerceIn(startRow, endRow) == ty) {
-                                    val distToHero = hypot((heroX - ex).toDouble(), (heroY - ey).toDouble()).toFloat()
+                        roamingStates.forEach { enemy ->
+                            if (enemy.spawn.id !in defeatedRoamingEnemies) {
+                                if (enemy.y.roundToInt().coerceIn(startRow, endRow) == ty) {
+                                    val distToHero = hypot((heroX - enemy.x).toDouble(), (heroY - enemy.y).toDouble()).toFloat()
                                     drawRoamingEnemy(
-                                        topLeft = Offset((ex - camX) * tilePx, (ey - camY) * tilePx),
+                                        topLeft = Offset((enemy.x - camX) * tilePx, (enemy.y - camY) * tilePx),
                                         tilePx = tilePx,
-                                        kind = spawn.enemyKind,
-                                        isAlerted = distToHero <= 1.85f,
+                                        kind = enemy.spawn.enemyKind,
+                                        isAlerted = enemy.isAlerted || distToHero <= 2.4f,
                                         timeSec = timeSec
                                     )
                                 }
@@ -760,11 +785,13 @@ fun WorldScreen(
                                 tilePx = tilePx,
                                 facing = facingDir,
                                 heroBmp = overworldHeroBmp,
+                                verticalHeroBmp = verticalHeroBmp,
                                 classTier = slot.classTier.toInt(),
                                 motionMode = activeMotionMode,
                                 stridePhase = activeStride,
                                 timeSec = timeSec,
                                 race = slot.race,
+                                hairStyle = slot.hairStyle,
                                 hairColor = slot.hairColor,
                                 eyeColor = slot.eyeColor,
                                 faceFeature = slot.faceFeature,
@@ -801,6 +828,13 @@ fun WorldScreen(
                     onDismiss = onDismissDialogue,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+            }
+
+            // Cinematic Portal / Doorway Fade Curtain & Zone Nameplate Banner Overlay
+            val transState = slot.let {
+                // Read from viewModel UI state in parent or pass transition state
+                // Here we can check uiState if passed or add zoneTransition parameter to WorldScreen.
+                // Let's add zoneTransition parameter to WorldScreen or handle via local composition/parameter.
             }
         }
 
@@ -1026,6 +1060,14 @@ fun WorldScreen(
     }
 }
 
+private class RoamingEnemyRuntime(
+    val spawn: RoamingEnemySpawn,
+    var x: Float,
+    var y: Float,
+    var patrolClock: Float = 0f,
+    var isAlerted: Boolean = false
+)
+
 private fun roamingEnemyWorldPos(spawn: RoamingEnemySpawn, timeSec: Float): Pair<Float, Float> {
     val span = hypot(spawn.patrolDx.toDouble(), spawn.patrolDy.toDouble()).toFloat().coerceAtLeast(1f)
     val cycle = (timeSec * spawn.speedTilesPerSec / span) % 2f
@@ -1179,6 +1221,11 @@ private fun BlacksmithShopDialog(
     onDismiss: () -> Unit
 ) {
     BackHandler(onBack = onDismiss)
+    val heroClass = slot.heroClassEnum()
+    var showAllClasses by remember { mutableStateOf(false) }
+    val catalogGear = remember(heroClass, showAllClasses) {
+        GameCatalog.allGear.filter { it.price > 0 && (showAllClasses || it.isCompatibleWith(heroClass)) }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DeepSlateSurface,
@@ -1196,7 +1243,7 @@ private fun BlacksmithShopDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(380.dp)
+                    .height(390.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1219,21 +1266,47 @@ private fun BlacksmithShopDialog(
                 }
 
                 HorizontalDivider(color = MutedSlateText.copy(alpha = 0.3f))
-                Text("SWORDS, STAVES & ARMOR", style = MaterialTheme.typography.titleSmall, color = SunlitGold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("CLASS ARMORY & RELICS", style = MaterialTheme.typography.titleSmall, color = SunlitGold)
+                    OutlinedButton(
+                        onClick = { showAllClasses = !showAllClasses },
+                        border = BorderStroke(1.dp, ArcaneMp.copy(alpha = 0.8f)),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("shop_class_filter_button")
+                    ) {
+                        Text(
+                            text = if (showAllClasses) "All Classes" else heroClass.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ArcaneMp
+                        )
+                    }
+                }
 
-                (GameCatalog.weapons + GameCatalog.armors).filter { it.price > 0 }.forEach { gear ->
+                catalogGear.forEach { gear ->
+                    val compatible = gear.isCompatibleWith(heroClass)
                     val owned = gear.id in slot.ownedGear
-                    val equipped = slot.weaponId == gear.id || slot.armorId == gear.id
-                    val typeTag = when {
-                        gear.slot == GearSlot.ARMOR -> "ARMOR"
-                        gear.weaponStyle == WeaponStyle.MAGIC -> "MAGIC"
-                        else -> "SWORD"
+                    val equipped = slot.weaponId == gear.id ||
+                        slot.armorId == gear.id ||
+                        slot.effectiveAccessoryId() == gear.id
+                    val typeTag = when (gear.slot) {
+                        GearSlot.WEAPON -> if (gear.weaponStyle == WeaponStyle.MAGIC) "MAGIC" else "WEAPON"
+                        GearSlot.ARMOR -> "ARMOR"
+                        GearSlot.ACCESSORY -> "RELIC"
                     }
                     val statText = buildString {
                         append("[$typeTag] ")
                         if (gear.bonusAtk > 0) append("+${gear.bonusAtk} ATK ")
                         if (gear.bonusDef > 0) append("+${gear.bonusDef} DEF ")
-                        if (gear.bonusSpd > 0) append("+${gear.bonusSpd} SPD")
+                        if (gear.bonusSpd > 0) append("+${gear.bonusSpd} SPD ")
+                        if (gear.bonusHp > 0) append("+${gear.bonusHp} HP ")
+                        if (gear.bonusMp > 0) append("+${gear.bonusMp} MP ")
+                        if (gear.perkSummary.isNotBlank()) append("• ${gear.perkSummary}")
                     }
                     Row(
                         modifier = Modifier
@@ -1243,25 +1316,37 @@ private fun BlacksmithShopDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(gear.name, style = MaterialTheme.typography.labelLarge, color = ParchmentText)
                             Text(
                                 statText.trim(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (gear.weaponStyle == WeaponStyle.MAGIC) MysticViolet else ArcaneMp
+                                color = if (gear.slot == GearSlot.ACCESSORY) SunlitGold else if (gear.weaponStyle == WeaponStyle.MAGIC) MysticViolet else ArcaneMp
                             )
+                            if (!compatible) {
+                                Text(
+                                    text = "Locked (${gear.allowedClasses.joinToString { it.displayName }})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CrimsonDanger
+                                )
+                            }
                         }
                         Button(
                             onClick = { onBuyGear(gear) },
-                            enabled = equipped || owned || slot.gold >= gear.price,
+                            enabled = compatible && (equipped || owned || slot.gold >= gear.price),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (equipped) EmeraldHpDark else SunlitGold,
-                                contentColor = if (equipped) ParchmentText else ObsidianBg
+                                containerColor = when {
+                                    !compatible -> DeepSlateSurface
+                                    equipped -> EmeraldHpDark
+                                    else -> SunlitGold
+                                },
+                                contentColor = if (equipped || !compatible) ParchmentText else ObsidianBg
                             ),
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Text(
                                 text = when {
+                                    !compatible -> "Locked"
                                     equipped -> "Equipped"
                                     owned -> "Equip"
                                     else -> "${gear.price}G"
@@ -1521,25 +1606,47 @@ private fun CampMenuDialog(
                 ) {
                     Button(
                         onClick = onUsePotion,
-                        enabled = slot.potions > 0 && slot.hp < slot.maxHp,
+                        enabled = slot.potions > 0 && slot.hp < slot.effectiveMaxHp(),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Potion (${slot.potions})", style = MaterialTheme.typography.labelSmall)
                     }
                     Button(
                         onClick = onUseEther,
-                        enabled = slot.ethers > 0 && slot.mp < slot.maxMp,
+                        enabled = slot.ethers > 0 && slot.mp < slot.effectiveMaxMp(),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Ether (${slot.ethers})", style = MaterialTheme.typography.labelSmall)
                     }
                 }
 
+                val equippedWeapon = GameCatalog.weaponById(slot.weaponId)
+                val equippedArmor = GameCatalog.armorById(slot.armorId)
+                val equippedRelic = GameCatalog.accessoryById(slot.effectiveAccessoryId(), slot.heroClassEnum())
+                PixelPanel(padding = 8.dp, borderColor = ArcaneMp.copy(alpha = 0.65f)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("EQUIPPED LOADOUT", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
+                        Text("Weapon: ${equippedWeapon.name}", style = MaterialTheme.typography.labelSmall, color = ParchmentText)
+                        Text("Armor: ${equippedArmor.name}", style = MaterialTheme.typography.labelSmall, color = ParchmentText)
+                        Text(
+                            text = "Relic: ${equippedRelic.name}" +
+                                if (equippedRelic.perkSummary.isNotBlank()) " (${equippedRelic.perkSummary})" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldHp
+                        )
+                    }
+                }
+
                 Text("OWNED GEAR", style = MaterialTheme.typography.titleSmall, color = ArcaneMp)
-                (GameCatalog.weapons + GameCatalog.armors)
+                val heroClass = slot.heroClassEnum()
+                GameCatalog.allGear
                     .filter { it.id in slot.ownedGear }
                     .forEach { gear ->
-                        val equipped = slot.weaponId == gear.id || slot.armorId == gear.id
+                        val equipped = slot.weaponId == gear.id ||
+                            slot.armorId == gear.id ||
+                            slot.effectiveAccessoryId() == gear.id
+                        val compatible = gear.isCompatibleWith(heroClass)
+                        val slotBadge = gear.slot.label.uppercase()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1548,12 +1655,30 @@ private fun CampMenuDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(gear.name, style = MaterialTheme.typography.labelLarge, color = ParchmentText)
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(gear.name, style = MaterialTheme.typography.labelLarge, color = ParchmentText)
+                                Text(
+                                    text = buildString {
+                                        append("[$slotBadge]")
+                                        if (gear.perkSummary.isNotBlank()) append(" ${gear.perkSummary}")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (compatible) ArcaneMp else CrimsonDanger
+                                )
+                            }
                             OutlinedButton(
                                 onClick = { onEquipGear(gear) },
-                                enabled = !equipped
+                                enabled = !equipped && compatible,
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
-                                Text(if (equipped) "Equipped" else "Equip", style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    text = when {
+                                        !compatible -> "Locked"
+                                        equipped -> "Equipped"
+                                        else -> "Equip"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
                         }
                     }

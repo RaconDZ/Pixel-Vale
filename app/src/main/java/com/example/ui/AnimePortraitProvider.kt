@@ -94,6 +94,24 @@ object AnimePortraitProvider {
         )
     }
 
+    @androidx.compose.runtime.Composable
+    fun rememberPortraitBitmap(
+        kind: PortraitKind,
+        heroClass: HeroClass
+    ): ImageBitmap? {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val key = "${kind.name}_${if (kind == PortraitKind.HERO) heroClass.name else "FIXED"}"
+        val cached = cropCache[key]
+        val state = androidx.compose.runtime.produceState(initialValue = cached, key) {
+            if (value == null) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    resolvePortraitBitmap(context, kind, heroClass)
+                }
+            }
+        }
+        return state.value
+    }
+
     fun resolvePortraitBitmap(
         context: Context,
         kind: PortraitKind,
@@ -104,7 +122,18 @@ object AnimePortraitProvider {
 
         val spec = specFor(kind, heroClass)
         val decoded = runCatching {
-            BitmapFactory.decodeResource(context.resources, spec.resId)
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeResource(context.resources, spec.resId, boundsOpts)
+            val maxSrc = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+            var sample = 1
+            while (maxSrc / (sample * 2) >= 512) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inScaled = false
+            }
+            BitmapFactory.decodeResource(context.resources, spec.resId, decodeOpts)
         }.getOrNull() ?: return null
 
         val w = decoded.width

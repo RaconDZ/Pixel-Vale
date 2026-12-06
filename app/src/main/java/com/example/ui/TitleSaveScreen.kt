@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,14 +42,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -63,9 +70,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Surface
 import com.example.R
+import com.example.data.Direction
 import com.example.data.HeroClass
 import com.example.data.MapZone
 import com.example.data.SaveSlot
+import com.example.data.VfxType
+import com.example.game.HeroMotionMode
+import com.example.game.OriginalHeroAnimator
+import com.example.ui.AnimeBattleArt.drawBattleVfx
 import com.example.ui.theme.ArcaneMp
 import com.example.ui.theme.CardSlateElevated
 import com.example.ui.theme.CrimsonDanger
@@ -166,12 +178,17 @@ fun TitleSaveScreen(
                         .clip(RoundedCornerShape(8.dp))
                         .border(2.dp, SunlitGold, RoundedCornerShape(8.dp))
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_anime_banner_1796372156976),
-                        contentDescription = "Pixel Vale anime skyline banner",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    val titleBannerBmp = AnimeWorldArt.rememberAsyncDrawableBitmap(R.drawable.img_anime_banner_1796372156976, maxDimPx = 900)
+                    if (titleBannerBmp != null) {
+                        Image(
+                            bitmap = titleBannerBmp,
+                            contentDescription = "Pixel Vale anime skyline banner",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize().background(DeepSlateSurface))
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -624,10 +641,15 @@ private fun SaveSlotCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Image(
-                    painter = painterResource(id = saveSlot.heroClassEnum().portraitRes()),
-                    contentDescription = "${saveSlot.heroName} portrait",
-                    contentScale = ContentScale.Crop,
+                HeroAppearanceBustCanvas(
+                    heroClass = saveSlot.heroClassEnum(),
+                    gender = saveSlot.gender,
+                    race = saveSlot.race,
+                    hairStyle = saveSlot.hairStyle,
+                    hairColor = saveSlot.hairColor,
+                    eyeColor = saveSlot.eyeColor,
+                    faceFeature = saveSlot.faceFeature,
+                    outfitStyle = saveSlot.outfitStyle,
                     modifier = Modifier
                         .size(62.dp)
                         .clip(RoundedCornerShape(12.dp))
@@ -656,7 +678,7 @@ private fun SaveSlotCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "HP ${saveSlot.hp}/${saveSlot.maxHp}  MP ${saveSlot.mp}/${saveSlot.maxMp}  ${saveSlot.gold}G",
+                        text = "HP ${saveSlot.hp}/${saveSlot.effectiveMaxHp()}  MP ${saveSlot.mp}/${saveSlot.effectiveMaxMp()}  ${saveSlot.gold}G",
                         style = MaterialTheme.typography.labelSmall,
                         color = EmeraldHp
                     )
@@ -730,6 +752,8 @@ fun CharacterCreationDialog(
 ) {
     androidx.activity.compose.BackHandler(onBack = onDismiss)
 
+    var activeTab by remember { mutableIntStateOf(0) } // 0: Identity, 1: Appearance & Traits, 2: Class & Gear
+
     val races = listOf(
         "Human" to "Balanced Stats (All-around)",
         "Elf" to "+8 Max MP, +4 Speed (Arcane Grace)",
@@ -755,264 +779,432 @@ fun CharacterCreationDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Create Hero", style = MaterialTheme.typography.headlineSmall, color = SunlitGold)
-                PixelBadge(text = selectedRace.uppercase(), accentColor = EmeraldHp)
+                Text("Character Creation Studio", style = MaterialTheme.typography.titleMedium, color = SunlitGold)
+                PixelBadge(text = "Step ${activeTab + 1}/3", accentColor = EmeraldHp)
             }
         },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Live Character Preview Card
-                PixelPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                    borderColor = SunlitGold,
-                    padding = 10.dp
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = selectedClass.portraitRes()),
-                            contentDescription = "Hero portrait",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(68.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(2.dp, SunlitGold, RoundedCornerShape(10.dp))
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = heroName.ifBlank { if (selectedGender == "Female") "Lyra" else "Alden" },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = ParchmentText
-                                )
-                                PixelBadge(
-                                    text = selectedGender.uppercase(),
-                                    accentColor = if (selectedGender == "Female") ArcaneMp else SunlitGold
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${selectedRace} ${selectedClass.displayName}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SunlitGold
-                            )
-                            Text(
-                                text = "${selectedHairStyle} ($selectedHairColor) • ${selectedEyeColor} Eyes",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedSlateText
-                            )
-                            Text(
-                                text = "Wearing: ${selectedOutfit}${if (selectedFaceFeature != "None") " • $selectedFaceFeature" else ""}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldHp
-                            )
+            val previewSheet = AnimeWorldArt.rememberHeroSpriteSheet(selectedClass, selectedGender)
+            val previewVerticalSheet = AnimeWorldArt.rememberHeroVerticalSpriteSheet(selectedClass, selectedGender)
+            var previewTimeSec by remember { mutableFloatStateOf(0f) }
+            var previewPoseLock by remember { mutableIntStateOf(-1) }
+            LaunchedEffect(selectedClass, selectedGender, selectedRace, selectedHairStyle, selectedOutfit) {
+                var lastNanos = 0L
+                while (true) {
+                    withFrameNanos { frameNanos ->
+                        if (lastNanos != 0L) {
+                            val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                            previewTimeSec += dt
                         }
+                        lastNanos = frameNanos
                     }
                 }
+            }
+            val previewPhase = if (previewPoseLock >= 0) previewPoseLock else ((previewTimeSec / 1.35f).toInt() % 5)
+            val previewPoseLabel = when (previewPhase) {
+                0 -> "FRONT"
+                1 -> "WALK"
+                2 -> "BACK"
+                3 -> "WINDUP"
+                else -> "FIGHT"
+            }
 
-                // Name Input
-                OutlinedTextField(
-                    value = heroName,
-                    onValueChange = { if (it.length <= 18) onHeroNameChange(it) },
-                    singleLine = true,
-                    label = { Text("Hero Name") },
-                    placeholder = { Text(if (selectedGender == "Female") "Lyra" else "Alden") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hero_name_input")
-                )
-
-                // Gender Selection
-                Text("GENDER", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 3 Interactive Tabs Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("Male", "Female").forEach { gender ->
-                        val isSel = selectedGender == gender
+                    val tabTitles = listOf("1. Identity", "2. Appearance", "3. Class")
+                    tabTitles.forEachIndexed { idx, title ->
+                        val isSel = activeTab == idx
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
-                                    onGenderChange(gender)
-                                    if (heroName.isBlank() || heroName == "Alden" || heroName == "Lyra") {
-                                        onHeroNameChange(if (gender == "Female") "Lyra" else "Alden")
-                                    }
-                                }
-                                .testTag("gender_chip_${gender.lowercase()}"),
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSel) CardSlateElevated else ObsidianBg.copy(alpha = 0.5f),
-                            border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) SunlitGold else MutedSlateText.copy(alpha = 0.35f))
+                                .clickable { activeTab = idx }
+                                .testTag("creation_tab_$idx"),
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isSel) CardSlateElevated else ObsidianBg.copy(alpha = 0.6f),
+                            border = BorderStroke(if (isSel) 1.5.dp else 1.dp, if (isSel) SunlitGold else MutedSlateText.copy(alpha = 0.4f))
                         ) {
                             Text(
-                                text = gender,
-                                style = MaterialTheme.typography.titleSmall,
+                                text = title,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (isSel) SunlitGold else ParchmentText,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp)
+                                    .padding(vertical = 8.dp)
                             )
                         }
                     }
                 }
 
-                // Race Selection (With bonuses)
-                Text("RACE (RACIAL TRAITS)", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    races.forEach { (raceName, perk) ->
-                        val isSel = selectedRace == raceName
-                        Surface(
+                // Live Preview Studio (Updates instantly on every change!)
+                PixelPanel(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = SunlitGold,
+                    padding = 8.dp
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onRaceChange(raceName) }
-                                .testTag("race_chip_${raceName.lowercase()}"),
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSel) CardSlateElevated else ObsidianBg.copy(alpha = 0.5f),
-                            border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) SunlitGold else MutedSlateText.copy(alpha = 0.35f))
+                                .size(width = 68.dp, height = 78.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.5.dp, SunlitGold, RoundedCornerShape(8.dp))
+                                .testTag("hero_bust_preview")
                         ) {
-                            Row(
+                            HeroAppearanceBustCanvas(
+                                heroClass = selectedClass,
+                                gender = selectedGender,
+                                race = selectedRace,
+                                hairStyle = selectedHairStyle,
+                                hairColor = selectedHairColor,
+                                eyeColor = selectedEyeColor,
+                                faceFeature = selectedFaceFeature,
+                                outfitStyle = selectedOutfit
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(width = 68.dp, height = 78.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ObsidianBg)
+                                .border(1.5.dp, ArcaneMp, RoundedCornerShape(8.dp))
+                                .clickable {
+                                    previewPoseLock = when (previewPoseLock) {
+                                        -1 -> 0
+                                        4 -> -1
+                                        else -> previewPoseLock + 1
+                                    }
+                                }
+                                .testTag("hero_sprite_preview"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val dir = when (previewPhase) {
+                                    0 -> Direction.DOWN
+                                    2 -> Direction.UP
+                                    else -> Direction.RIGHT
+                                }
+                                val mode = when (previewPhase) {
+                                    1 -> HeroMotionMode.WALK
+                                    2 -> HeroMotionMode.RUN
+                                    else -> HeroMotionMode.IDLE
+                                }
+                                val isWindup = previewPhase == 3
+                                val isAttack = previewPhase == 4
+                                val cycleProg = (previewTimeSec % 1.35f) / 1.35f
+                                val heroPos = Offset(size.width * 0.5f, size.height * 0.48f)
+                                with(OriginalHeroAnimator) {
+                                    drawSegmentedHero(
+                                        heroBmp = previewSheet,
+                                        verticalHeroBmp = previewVerticalSheet,
+                                        center = heroPos,
+                                        sizePx = size.minDimension * 0.76f,
+                                        facing = dir,
+                                        motionMode = mode,
+                                        stridePhase = previewTimeSec * 8.2f,
+                                        timeSec = previewTimeSec,
+                                        isAttackPose = isAttack,
+                                        attackProgress = if (isAttack) cycleProg else 0f,
+                                        isWindup = isWindup,
+                                        race = selectedRace,
+                                        hairStyle = selectedHairStyle,
+                                        hairColor = selectedHairColor,
+                                        eyeColor = selectedEyeColor,
+                                        faceFeature = selectedFaceFeature,
+                                        outfitStyle = selectedOutfit
+                                    )
+                                }
+                            }
+                            Text(
+                                text = previewPoseLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ArcaneMp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 2.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = heroName.ifBlank { if (selectedGender == "Female") "Lyra" else "Alden" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = ParchmentText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$selectedRace $selectedGender • ${selectedClass.displayName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SunlitGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$selectedHairStyle • $selectedHairColor • $selectedEyeColor",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedSlateText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$selectedOutfit${if (selectedFaceFeature != "None") " • $selectedFaceFeature" else ""}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldHp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Tab Content Area
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(250.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (activeTab) {
+                        0 -> {
+                            // TAB 1: IDENTITY (Name, Gender, Race)
+                            Text("HERO NAME", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
+                            OutlinedTextField(
+                                value = heroName,
+                                onValueChange = { if (it.length <= 18) onHeroNameChange(it) },
+                                singleLine = true,
+                                label = { Text("Name") },
+                                placeholder = { Text(if (selectedGender == "Female") "Lyra" else "Alden") },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = raceName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (isSel) SunlitGold else ParchmentText
-                                )
-                                Text(
-                                    text = perk,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSel) EmeraldHp else MutedSlateText
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Class Selection
-                Text("STARTING CLASS", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
-                HeroClass.entries.forEach { cls ->
-                    val isSelected = selectedClass == cls
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onClassChange(cls) }
-                            .testTag("class_option_${cls.name.lowercase()}"),
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) CardSlateElevated else ObsidianBg.copy(alpha = 0.6f),
-                        border = BorderStroke(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) SunlitGold else MutedSlateText.copy(alpha = 0.35f)
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = cls.portraitRes()),
-                                contentDescription = "${cls.displayName} portrait",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .border(1.5.dp, if (isSelected) SunlitGold else MutedSlateText.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                    .testTag("hero_name_input")
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = cls.displayName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (isSelected) SunlitGold else ParchmentText
-                                )
-                                Text(
-                                    text = cls.roleTag,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (cls == HeroClass.ARCANE_WEAVER) MysticViolet else ArcaneMp
-                                )
-                                Text(
-                                    text = cls.summary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSlateText
-                                )
+
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text("GENDER", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("Male", "Female").forEach { gender ->
+                                    val isSel = selectedGender == gender
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable {
+                                                onGenderChange(gender)
+                                                if (heroName.isBlank() || heroName == "Alden" || heroName == "Lyra") {
+                                                    onHeroNameChange(if (gender == "Female") "Lyra" else "Alden")
+                                                }
+                                            }
+                                            .testTag("gender_chip_${gender.lowercase()}"),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isSel) CardSlateElevated else ObsidianBg.copy(alpha = 0.5f),
+                                        border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) SunlitGold else MutedSlateText.copy(alpha = 0.35f))
+                                    ) {
+                                        Text(
+                                            text = gender,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (isSel) SunlitGold else ParchmentText,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text("RACE (RACIAL BONUSES)", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                races.forEach { (raceName, perk) ->
+                                    val isSel = selectedRace == raceName
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onRaceChange(raceName) }
+                                            .testTag("race_chip_${raceName.lowercase()}"),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isSel) CardSlateElevated else ObsidianBg.copy(alpha = 0.5f),
+                                        border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) SunlitGold else MutedSlateText.copy(alpha = 0.35f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = raceName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = if (isSel) SunlitGold else ParchmentText
+                                            )
+                                            Text(
+                                                text = perk,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSel) EmeraldHp else MutedSlateText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            // TAB 2: APPEARANCE & TRAITS (Hair Style, Hair Color, Eye Color, Face Feature, Outfit)
+                            CustomizationChipGroup(
+                                title = "HAIR STYLE",
+                                options = hairStyles,
+                                selected = selectedHairStyle,
+                                onSelect = onHairStyleChange,
+                                testTagPrefix = "hair_style"
+                            )
+                            CustomizationChipGroup(
+                                title = "HAIR COLOR",
+                                options = hairColors,
+                                selected = selectedHairColor,
+                                onSelect = onHairColorChange,
+                                testTagPrefix = "hair_color",
+                                swatchProvider = { HairColorOption.fromRaw(it).main }
+                            )
+                            CustomizationChipGroup(
+                                title = "EYE COLOR",
+                                options = eyeColors,
+                                selected = selectedEyeColor,
+                                onSelect = onEyeColorChange,
+                                testTagPrefix = "eye_color",
+                                swatchProvider = { EyeColorOption.fromRaw(it).iris }
+                            )
+                            CustomizationChipGroup(
+                                title = "FACE FEATURE / WARPAINT",
+                                options = faceFeatures,
+                                selected = selectedFaceFeature,
+                                onSelect = onFaceFeatureChange,
+                                testTagPrefix = "face_feature"
+                            )
+                            CustomizationChipGroup(
+                                title = "CLOTHING & ATTIRE",
+                                options = outfits,
+                                selected = selectedOutfit,
+                                onSelect = onOutfitChange,
+                                testTagPrefix = "outfit",
+                                swatchProvider = { OutfitStyleOption.fromRaw(it).primary }
+                            )
+                        }
+
+                        2 -> {
+                            // TAB 3: CLASS & GEAR
+                            Text("STARTING CLASS", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                HeroClass.entries.forEach { cls ->
+                                    val isSelected = selectedClass == cls
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onClassChange(cls) }
+                                            .testTag("class_option_${cls.name.lowercase()}"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) CardSlateElevated else ObsidianBg.copy(alpha = 0.6f),
+                                        border = BorderStroke(
+                                            width = if (isSelected) 2.dp else 1.dp,
+                                            color = if (isSelected) SunlitGold else MutedSlateText.copy(alpha = 0.35f)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            val clsBmp = AnimeWorldArt.rememberAsyncDrawableBitmap(cls.portraitRes(), maxDimPx = 200)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(46.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(DeepSlateSurface)
+                                                    .border(1.5.dp, if (isSelected) SunlitGold else MutedSlateText.copy(alpha = 0.4f), RoundedCornerShape(8.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (clsBmp != null) {
+                                                    Image(
+                                                        bitmap = clsBmp,
+                                                        contentDescription = "${cls.displayName} portrait",
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = cls.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = if (isSelected) SunlitGold else ParchmentText
+                                                )
+                                                Text(
+                                                    text = cls.roleTag,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ArcaneMp
+                                                )
+                                                Text(
+                                                    text = cls.summary,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MutedSlateText
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-
-                // Hair Style
-                CustomizationChipGroup(
-                    title = "HAIR STYLE",
-                    options = hairStyles,
-                    selected = selectedHairStyle,
-                    onSelect = onHairStyleChange,
-                    testTagPrefix = "hair_style"
-                )
-
-                // Hair Color
-                CustomizationChipGroup(
-                    title = "HAIR COLOR",
-                    options = hairColors,
-                    selected = selectedHairColor,
-                    onSelect = onHairColorChange,
-                    testTagPrefix = "hair_color"
-                )
-
-                // Eye Color
-                CustomizationChipGroup(
-                    title = "EYE COLOR",
-                    options = eyeColors,
-                    selected = selectedEyeColor,
-                    onSelect = onEyeColorChange,
-                    testTagPrefix = "eye_color"
-                )
-
-                // Face Feature
-                CustomizationChipGroup(
-                    title = "FACE FEATURE",
-                    options = faceFeatures,
-                    selected = selectedFaceFeature,
-                    onSelect = onFaceFeatureChange,
-                    testTagPrefix = "face_feature"
-                )
-
-                // Clothing Outfit
-                CustomizationChipGroup(
-                    title = "CLOTHING & ATTIRE",
-                    options = outfits,
-                    selected = selectedOutfit,
-                    onSelect = onOutfitChange,
-                    testTagPrefix = "outfit"
-                )
             }
         },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SunlitGold,
-                    contentColor = ObsidianBg
-                ),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("confirm_new_adventure_button")
-            ) {
-                Text("Begin Adventure", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (activeTab > 0) {
+                    OutlinedButton(
+                        onClick = { activeTab -= 1 },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Text("Back", color = ParchmentText)
+                    }
+                }
+                if (activeTab < 2) {
+                    Button(
+                        onClick = { activeTab += 1 },
+                        colors = ButtonDefaults.buttonColors(containerColor = SunlitGold, contentColor = ObsidianBg),
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Text("Next Step")
+                    }
+                } else {
+                    Button(
+                        onClick = onConfirm,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldHp,
+                            contentColor = ObsidianBg
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("confirm_new_adventure_button")
+                    ) {
+                        Text("Begin Adventure!", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         },
         dismissButton = {
@@ -1032,7 +1224,8 @@ private fun CustomizationChipGroup(
     options: List<String>,
     selected: String,
     onSelect: (String) -> Unit,
-    testTagPrefix: String
+    testTagPrefix: String,
+    swatchProvider: ((String) -> Color)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.labelSmall, color = SunlitGold)
@@ -1052,12 +1245,26 @@ private fun CustomizationChipGroup(
                     color = if (isSel) CardSlateElevated else ObsidianBg.copy(alpha = 0.5f),
                     border = BorderStroke(if (isSel) 1.5.dp else 1.dp, if (isSel) SunlitGold else MutedSlateText.copy(alpha = 0.35f))
                 ) {
-                    Text(
-                        text = option,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isSel) SunlitGold else ParchmentText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (swatchProvider != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchProvider(option))
+                                    .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                            )
+                        }
+                        Text(
+                            text = option,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isSel) SunlitGold else ParchmentText
+                        )
+                    }
                 }
             }
         }

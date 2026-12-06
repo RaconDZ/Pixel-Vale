@@ -47,21 +47,264 @@ object AnimeWorldArt {
 
     private val mapBitmapCache = ConcurrentHashMap<MapZone, ImageBitmap>()
     private val heroSpriteCache = ConcurrentHashMap<HeroClass, ImageBitmap>()
+    private val heroSheetCache = ConcurrentHashMap<String, ImageBitmap>()
+    private val heroVerticalSheetCache = ConcurrentHashMap<String, ImageBitmap>()
     private val npcSpriteCache = ConcurrentHashMap<NpcRole, ImageBitmap>()
+    private val sampledDrawableCache = ConcurrentHashMap<String, ImageBitmap>()
+    private val heroPortraitGridCache = ConcurrentHashMap<String, android.graphics.Bitmap>()
+    private val heroPortraitCellCache = ConcurrentHashMap<String, ImageBitmap>()
 
     private fun decodeUnscaled(context: Context, resId: Int): ImageBitmap? = runCatching {
         val opts = BitmapFactory.Options().apply { inScaled = false }
         BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()
     }.getOrNull()
 
+    fun decodeSampledDrawable(context: Context, resId: Int, maxDimPx: Int): ImageBitmap? {
+        val key = "${resId}_$maxDimPx"
+        sampledDrawableCache[key]?.let { return it }
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeResource(context.resources, resId, bounds)
+            val maxSrc = maxOf(bounds.outWidth, bounds.outHeight)
+            var sample = 1
+            while (maxSrc > 0 && (maxSrc / (sample * 2)) >= maxDimPx) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inScaled = false
+            }
+            BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()?.also {
+                sampledDrawableCache[key] = it
+            }
+        }.getOrNull()
+    }
+
+    @androidx.compose.runtime.Composable
+    fun rememberAsyncDrawableBitmap(resId: Int, maxDimPx: Int = 800): ImageBitmap? {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val key = "${resId}_$maxDimPx"
+        val cached = sampledDrawableCache[key]
+        val state = androidx.compose.runtime.produceState(initialValue = cached, resId, maxDimPx) {
+            if (value == null || sampledDrawableCache[key] != value) {
+                value = sampledDrawableCache[key] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    decodeSampledDrawable(context, resId, maxDimPx)
+                }
+            }
+        }
+        return state.value
+    }
+
+    private fun portraitGridCellIndex(
+        race: String,
+        outfitStyle: String
+    ): Pair<Int, Int> {
+        val r = RaceOption.fromRaw(race)
+        val outfit = OutfitStyleOption.fromRaw(outfitStyle)
+        return when {
+            r == RaceOption.HUMAN && outfit == OutfitStyleOption.KNIGHT_ARMOR -> 2 to 1
+            r == RaceOption.HUMAN && outfit == OutfitStyleOption.ARCHMAGE_ROBES -> 1 to 1
+            r == RaceOption.HUMAN && outfit == OutfitStyleOption.ROGUE_CLOAK -> 0 to 1
+            r == RaceOption.HUMAN -> 0 to 0
+            r == RaceOption.ELF -> 1 to 0
+            r == RaceOption.ORC -> 2 to 0
+            r == RaceOption.DWARF -> 0 to 1
+            r == RaceOption.DEMON -> 1 to 1
+            else -> 0 to 0
+        }
+    }
+
+    fun decodeHeroRacePortraitCell(
+        context: Context,
+        gender: String,
+        race: String,
+        outfitStyle: String
+    ): ImageBitmap? {
+        val isFemale = gender.equals("Female", ignoreCase = true)
+        val (col, row) = portraitGridCellIndex(race, outfitStyle)
+        val cellKey = "${if (isFemale) "f" else "m"}_${col}_$row"
+        heroPortraitCellCache[cellKey]?.let { return it }
+
+        return runCatching {
+            val gridKey = if (isFemale) "f" else "m"
+            val gridResId = if (isFemale) {
+                R.drawable.img_portraits_female_races_1796593604212
+            } else {
+                R.drawable.img_portraits_male_races_1796593601543
+            }
+            val gridBmp = heroPortraitGridCache[gridKey] ?: run {
+                val opts = BitmapFactory.Options().apply { inScaled = false }
+                BitmapFactory.decodeResource(context.resources, gridResId, opts)?.also {
+                    heroPortraitGridCache[gridKey] = it
+                }
+            } ?: return null
+
+            val cellW = gridBmp.width / 3f
+            val cellH = gridBmp.height / 2f
+            // Trim outer framing border slightly more on male card grid so zero box edges show
+            val insetX = if (isFemale) cellW * 0.015f else cellW * 0.055f
+            val insetY = if (isFemale) cellH * 0.015f else cellH * 0.048f
+
+            val x = (col * cellW + insetX).roundToInt().coerceIn(0, gridBmp.width - 2)
+            val y = (row * cellH + insetY).roundToInt().coerceIn(0, gridBmp.height - 2)
+            val w = (cellW - insetX * 2f).roundToInt().coerceIn(1, gridBmp.width - x)
+            val h = (cellH - insetY * 2f).roundToInt().coerceIn(1, gridBmp.height - y)
+
+            android.graphics.Bitmap.createBitmap(gridBmp, x, y, w, h)
+                .asImageBitmap()
+                .also { heroPortraitCellCache[cellKey] = it }
+        }.getOrNull()
+    }
+
+    @androidx.compose.runtime.Composable
+    fun rememberHeroRacePortrait(
+        gender: String,
+        race: String,
+        outfitStyle: String
+    ): ImageBitmap? {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val isFemale = gender.equals("Female", ignoreCase = true)
+        val (col, row) = portraitGridCellIndex(race, outfitStyle)
+        val cellKey = "${if (isFemale) "f" else "m"}_${col}_$row"
+        val cached = heroPortraitCellCache[cellKey]
+        val state = androidx.compose.runtime.produceState(initialValue = cached, cellKey) {
+            if (value == null || heroPortraitCellCache[cellKey] != value) {
+                value = heroPortraitCellCache[cellKey] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    decodeHeroRacePortraitCell(context, gender, race, outfitStyle)
+                }
+            }
+        }
+        return state.value
+    }
+
+    @androidx.compose.runtime.Composable
+    fun rememberZoneMapBitmap(zone: MapZone): ImageBitmap? {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val cached = mapBitmapCache[zone]
+        val state = androidx.compose.runtime.produceState(initialValue = cached, zone) {
+            if (value == null || mapBitmapCache[zone] != value) {
+                value = mapBitmapCache[zone] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    zoneMapBitmap(context, zone)
+                }
+            }
+        }
+        return state.value
+    }
+
+    @androidx.compose.runtime.Composable
+    fun rememberHeroSpriteSheet(heroClass: HeroClass, gender: String): ImageBitmap? {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val isFemale = gender.equals("Female", ignoreCase = true)
+        val key = "${heroClass.name}_${if (isFemale) "f" else "m"}"
+        val cached = heroSheetCache[key]
+        val state = androidx.compose.runtime.produceState(initialValue = cached, key) {
+            if (value == null || heroSheetCache[key] != value) {
+                value = heroSheetCache[key] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    heroSpriteSheet(context, heroClass, gender)
+                }
+            }
+        }
+        return state.value
+    }
+
+    @androidx.compose.runtime.Composable
+    fun rememberHeroVerticalSpriteSheet(heroClass: HeroClass, gender: String): ImageBitmap? {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val isFemale = gender.equals("Female", ignoreCase = true)
+        val key = "${heroClass.name}_${if (isFemale) "f" else "m"}"
+        val cached = heroVerticalSheetCache[key]
+        val state = androidx.compose.runtime.produceState(initialValue = cached, key) {
+            if (value == null || heroVerticalSheetCache[key] != value) {
+                value = heroVerticalSheetCache[key] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    heroVerticalSpriteSheet(context, heroClass, gender)
+                }
+            }
+        }
+        return state.value
+    }
+
+    @androidx.compose.runtime.Composable
+    fun rememberNpcChibiSprites(): Map<NpcRole, ImageBitmap?> {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val initial = androidx.compose.runtime.remember {
+            NpcRole.entries.associateWith { npcSpriteCache[it] }
+        }
+        val state = androidx.compose.runtime.produceState(initialValue = initial) {
+            if (value.values.any { it == null }) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    NpcRole.entries.associateWith { npcChibiSprite(context, it) }
+                }
+            }
+        }
+        return state.value
+    }
+
+    suspend fun prewarmStartupAssets(context: Context) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            PixelCrestArt.fenrirDzCrestBitmap()
+            PixelCrestArt.pixelValeCrestBitmap()
+            decodeSampledDrawable(context, R.drawable.img_anime_banner_1796372156976, 900)
+            decodeSampledDrawable(context, R.drawable.img_anime_portrait_1796372157668, 320)
+            decodeSampledDrawable(context, R.drawable.img_prologue_crown_1796478240367, 960)
+            decodeSampledDrawable(context, R.drawable.img_class_spellblade_1796373268791, 200)
+            decodeSampledDrawable(context, R.drawable.img_class_vanguard_1796373266346, 200)
+            decodeSampledDrawable(context, R.drawable.img_class_weaver_1796373267690, 200)
+            decodeHeroRacePortraitCell(context, "Male", "Human", "Adventurer Tunic")
+            decodeHeroRacePortraitCell(context, "Female", "Human", "Adventurer Tunic")
+            heroSpriteSheet(context, HeroClass.SPELLBLADE, "Male")
+            heroVerticalSpriteSheet(context, HeroClass.SPELLBLADE, "Male")
+            zoneMapBitmap(context, MapZone.HERO_COTTAGE)
+            zoneMapBitmap(context, MapZone.OAKHAVEN_VILLAGE)
+            zoneMapBitmap(context, MapZone.BLACKSMITH_INTERIOR)
+            zoneMapBitmap(context, MapZone.INN_INTERIOR)
+            zoneMapBitmap(context, MapZone.WHISPERING_WOODS)
+            NpcRole.entries.forEach { npcChibiSprite(context, it) }
+        }
+    }
+
     fun zoneMapBitmap(context: Context, zone: MapZone): ImageBitmap? {
         return mapBitmapCache[zone] ?: run {
             val resId = when (zone) {
-                MapZone.OAKHAVEN_VILLAGE -> R.drawable.img_map_oakhaven_1796479327287
-                MapZone.WHISPERING_WOODS -> R.drawable.img_map_woods_1796479328596
-                MapZone.OBSIDIAN_CRYPT -> R.drawable.img_map_crypt_1796479330287
+                MapZone.HERO_COTTAGE -> R.drawable.img_interior_hero_cottage_1796593624437
+                MapZone.OAKHAVEN_VILLAGE -> R.drawable.img_map_oakhaven_vale_1796591738922
+                MapZone.BLACKSMITH_INTERIOR -> R.drawable.img_interior_blacksmith_forge_1796593624714
+                MapZone.INN_INTERIOR -> R.drawable.img_interior_village_inn_1796593626423
+                MapZone.WHISPERING_WOODS -> R.drawable.img_map_whispering_woods_clean_1796593603897
+                MapZone.OBSIDIAN_CRYPT -> R.drawable.img_map_obsidian_crypt_1796591740114
             }
             decodeUnscaled(context, resId)?.also { mapBitmapCache[zone] = it }
+        }
+    }
+
+    fun heroSpriteSheet(context: Context, heroClass: HeroClass, gender: String): ImageBitmap? {
+        val isFemale = gender.equals("Female", ignoreCase = true)
+        val key = "${heroClass.name}_${if (isFemale) "f" else "m"}"
+        return heroSheetCache[key] ?: run {
+            val resId = when (heroClass) {
+                HeroClass.BLADE_VANGUARD ->
+                    if (isFemale) R.drawable.img_sheet_vanguard_female else R.drawable.img_sheet_vanguard_male
+                HeroClass.ARCANE_WEAVER ->
+                    if (isFemale) R.drawable.img_sheet_weaver_female else R.drawable.img_sheet_weaver_male
+                HeroClass.SPELLBLADE ->
+                    if (isFemale) R.drawable.img_sheet_spellblade_female else R.drawable.img_sheet_spellblade_male
+            }
+            decodeUnscaled(context, resId)?.also { heroSheetCache[key] = it }
+        }
+    }
+
+    fun heroVerticalSpriteSheet(context: Context, heroClass: HeroClass, gender: String): ImageBitmap? {
+        val isFemale = gender.equals("Female", ignoreCase = true)
+        val key = "${heroClass.name}_${if (isFemale) "f" else "m"}"
+        return heroVerticalSheetCache[key] ?: run {
+            val resId = when (heroClass) {
+                HeroClass.BLADE_VANGUARD ->
+                    if (isFemale) R.drawable.img_vsheet_vanguard_female else R.drawable.img_vsheet_vanguard_male
+                HeroClass.ARCANE_WEAVER ->
+                    if (isFemale) R.drawable.img_vsheet_weaver_female else R.drawable.img_vsheet_weaver_male
+                HeroClass.SPELLBLADE ->
+                    if (isFemale) R.drawable.img_vsheet_spellblade_female else R.drawable.img_vsheet_spellblade_male
+            }
+            decodeUnscaled(context, resId)?.also { heroVerticalSheetCache[key] = it }
         }
     }
 
@@ -88,13 +331,13 @@ object AnimeWorldArt {
     }
 
     fun DrawScope.drawAbyssBackdrop(zone: MapZone, timeSec: Float) {
-        val colors = if (zone == MapZone.OBSIDIAN_CRYPT) {
-            listOf(Color(0xFF0D0E1B), Color(0xFF1A1633), Color(0xFF281D46))
-        } else {
-            listOf(Color(0xFF174A43), Color(0xFF23685B), Color(0xFF4F9280))
+        val colors = when {
+            zone.isInterior -> listOf(Color(0xFF17100C), Color(0xFF261A13), Color(0xFF1B120E))
+            zone == MapZone.OBSIDIAN_CRYPT -> listOf(Color(0xFF0D0E1B), Color(0xFF1A1633), Color(0xFF281D46))
+            else -> listOf(Color(0xFF174A43), Color(0xFF23685B), Color(0xFF4F9280))
         }
         drawRect(brush = Brush.verticalGradient(colors))
-        if (zone != MapZone.OBSIDIAN_CRYPT) {
+        if (!zone.isInterior && zone != MapZone.OBSIDIAN_CRYPT) {
             val drift = sin(timeSec * 0.4f) * 8f
             for (i in 0 until 7) {
                 val cx = (size.width / 6f) * i + drift * (if (i % 2 == 0) 1f else -1f)
@@ -171,18 +414,19 @@ object AnimeWorldArt {
             }
         }
 
-        // Subtle warm lantern & rune shimmer around wells/fountains (grouped for multi-tile wells)
+        // Subtle warm crystal & lantern shimmer around wells/fountains
         mapDef.fountains
             .distinctBy { (fx, fy) ->
-                if (zone == MapZone.OAKHAVEN_VILLAGE && fx == 10 && (fy == 10 || fy == 11)) "well" else "$fx,$fy"
+                if (zone == MapZone.OAKHAVEN_VILLAGE && fx in 8..9 && fy in 8..9) "well" else "$fx,$fy"
             }
             .forEach { (fx, fy) ->
-                val centerY = if (zone == MapZone.OAKHAVEN_VILLAGE && fx == 10) 10.6f else fy + 0.35f
-                val center = Offset((fx - camX + 0.5f) * tilePx, (centerY - camY) * tilePx)
-                val pulse = 0.18f + 0.09f * sin(timeSec * 2.8f)
+                val centerX = if (zone == MapZone.OAKHAVEN_VILLAGE && fx in 8..9) 9.0f else fx + 0.5f
+                val centerY = if (zone == MapZone.OAKHAVEN_VILLAGE && fy in 8..9) 8.9f else fy + 0.35f
+                val center = Offset((centerX - camX) * tilePx, (centerY - camY) * tilePx)
+                val pulse = 0.20f + 0.10f * sin(timeSec * 2.8f)
                 drawCircle(
-                    color = Color(0xFFFDE047).copy(alpha = pulse),
-                    radius = tilePx * 0.95f,
+                    color = Color(0xFF38BDF8).copy(alpha = pulse),
+                    radius = tilePx * 1.12f,
                     center = center
                 )
             }
@@ -211,38 +455,64 @@ object AnimeWorldArt {
             }
         }
 
-        // Inviting subtle portal shimmer on gate tiles (paired gates share center cue)
+        // Inviting portal shimmer on zone gates & warm golden threshold glow on building doors
         mapDef.portals.distinctBy { it.targetZone to it.y }.forEach { portal ->
+            val isBuildingDoor = portal.targetZone.isInterior || zone.isInterior
             val locked = portal.requiresBossDefeated != null && portal.requiresBossDefeated !in slot.defeatedBosses
-            val pc = Offset((portal.x - camX + 0.95f) * tilePx, (portal.y - camY + 0.5f) * tilePx)
-            val pulse = 0.28f + 0.18f * sin(timeSec * 3.4f)
-            val ringColor = if (locked) Color(0xFFE11D48) else Color(0xFF38BDF8)
+            val hasPairRight = mapDef.portals.any {
+                it.targetZone == portal.targetZone && it.y == portal.y && it.x == portal.x + 1
+            }
+            val pc = Offset(
+                x = (portal.x - camX + (if (hasPairRight) 1.0f else 0.5f)) * tilePx,
+                y = (portal.y - camY + 0.52f) * tilePx
+            )
+            val pulse = 0.34f + 0.20f * sin(timeSec * 3.4f)
+            val ringColor = when {
+                locked -> Color(0xFFE11D48)
+                isBuildingDoor -> Color(0xFFFBBF24)
+                else -> Color(0xFF38BDF8)
+            }
             drawCircle(
                 color = ringColor.copy(alpha = pulse * 0.45f),
-                radius = tilePx * 0.62f,
+                radius = tilePx * 0.58f,
                 center = pc
             )
             drawCircle(
                 color = ringColor.copy(alpha = pulse),
-                radius = tilePx * 0.46f,
+                radius = tilePx * 0.42f,
                 center = pc,
                 style = Stroke(width = (tilePx * 0.05f).coerceAtLeast(2f))
             )
         }
     }
 
-    fun DrawScope.drawAnimeChest(topLeft: Offset, tilePx: Float, isOpened: Boolean, timeSec: Float) {
-        drawSoftShadow(topLeft, tilePx, 0.72f)
-        val bmp = AnimePixelTiles.chestBitmap(isOpened)
-        val sizePx = (tilePx * 0.96f).roundToInt().coerceAtLeast(1)
-        val ox = (topLeft.x + (tilePx - sizePx) * 0.5f).roundToInt()
-        val oy = (topLeft.y + (tilePx - sizePx) * 0.5f).roundToInt()
-        drawImage(
-            image = bmp,
-            dstOffset = IntOffset(ox, oy),
-            dstSize = IntSize(sizePx, sizePx),
-            filterQuality = FilterQuality.None
-        )
+    fun DrawScope.drawAnimeChest(
+        topLeft: Offset,
+        tilePx: Float,
+        isOpened: Boolean,
+        timeSec: Float,
+        isPaintedInMap: Boolean = false
+    ) {
+        if (!isPaintedInMap) {
+            drawSoftShadow(topLeft, tilePx, 0.72f)
+            val bmp = AnimePixelTiles.chestBitmap(isOpened)
+            val sizePx = (tilePx * 0.96f).roundToInt().coerceAtLeast(1)
+            val ox = (topLeft.x + (tilePx - sizePx) * 0.5f).roundToInt()
+            val oy = (topLeft.y + (tilePx - sizePx) * 0.5f).roundToInt()
+            drawImage(
+                image = bmp,
+                dstOffset = IntOffset(ox, oy),
+                dstSize = IntSize(sizePx, sizePx),
+                filterQuality = FilterQuality.None
+            )
+        } else if (!isOpened) {
+            val pulse = 0.25f + 0.16f * sin(timeSec * 3.8f)
+            drawCircle(
+                color = Color(0xFFFDE047).copy(alpha = pulse),
+                radius = tilePx * 0.44f,
+                center = Offset(topLeft.x + tilePx * 0.5f, topLeft.y + tilePx * 0.52f)
+            )
+        }
         if (!isOpened && ((timeSec * 4f).toInt() % 2 == 0)) {
             val px = (tilePx / 16f).coerceAtLeast(2.5f)
             drawRect(
@@ -376,23 +646,34 @@ object AnimeWorldArt {
         tilePx: Float,
         timeSec: Float
     ) {
-        puffs.forEach { puff ->
+        puffs.forEachIndexed { idx, puff ->
             val age = (timeSec - puff.birthSec).coerceIn(0f, 0.45f)
             val progress = age / 0.45f
-            val alpha = (1f - progress) * 0.72f
-            val px = (tilePx / 14f).coerceAtLeast(2.5f) * (1f + progress * 0.9f)
-            val sx = (puff.x - camX + 0.5f) * tilePx - px * 0.5f
-            val sy = (puff.y - camY + 0.72f) * tilePx - progress * tilePx * 0.22f
-            drawRect(
-                color = Color(0xFFFEF3C7).copy(alpha = alpha),
-                topLeft = Offset(sx, sy),
-                size = Size(px, px)
+            val alpha = (1f - progress) * (1f - progress) * 0.68f
+            val baseR = (tilePx * 0.14f) * (0.7f + progress * 1.15f)
+            val driftX = sin(idx * 1.7f + progress * 3f) * tilePx * 0.08f
+            val sx = (puff.x - camX + 0.5f) * tilePx + driftX
+            val sy = (puff.y - camY + 0.76f) * tilePx - progress * tilePx * 0.28f
+
+            drawCircle(
+                color = Color(0xFFFEF3C7).copy(alpha = alpha * 0.65f),
+                radius = baseR * 1.2f,
+                center = Offset(sx, sy)
             )
-            drawRect(
-                color = Color(0xFFD6D3D1).copy(alpha = alpha * 0.8f),
-                topLeft = Offset(sx - px * 0.6f, sy + px * 0.35f),
-                size = Size(px * 0.7f, px * 0.7f)
+            drawCircle(
+                color = Color(0xFFF5F5F4).copy(alpha = alpha),
+                radius = baseR * 0.72f,
+                center = Offset(sx - baseR * 0.4f, sy + baseR * 0.15f)
             )
+            // Tapered speed wind wisp
+            if (progress < 0.7f) {
+                drawLine(
+                    color = Color(0xFFBAE6FD).copy(alpha = alpha * 0.7f),
+                    start = Offset(sx - baseR * 1.5f, sy - baseR * 0.3f),
+                    end = Offset(sx + baseR * 0.8f, sy - baseR * 0.55f),
+                    strokeWidth = (tilePx * 0.035f).coerceAtLeast(1.8f)
+                )
+            }
         }
     }
 
@@ -401,11 +682,13 @@ object AnimeWorldArt {
         tilePx: Float,
         facing: Direction,
         heroBmp: ImageBitmap?,
+        verticalHeroBmp: ImageBitmap? = null,
         classTier: Int,
         motionMode: HeroMotionMode,
         stridePhase: Float,
         timeSec: Float,
         race: String = "Human",
+        hairStyle: String = "Flowing",
         hairColor: String = "Raven Black",
         eyeColor: String = "Emerald Green",
         faceFeature: String = "None",
@@ -413,8 +696,8 @@ object AnimeWorldArt {
     ) {
         val hopY = when (motionMode) {
             HeroMotionMode.IDLE -> 0f
-            HeroMotionMode.WALK -> abs(sin(stridePhase)) * (tilePx * 0.032f)
-            HeroMotionMode.RUN -> abs(sin(stridePhase * 1.25f)) * (tilePx * 0.055f)
+            HeroMotionMode.WALK -> abs(sin(stridePhase * 1.25f)) * (tilePx * 0.032f)
+            HeroMotionMode.RUN -> abs(sin(stridePhase * 1.45f)) * (tilePx * 0.055f)
         }
 
         drawSoftShadow(
@@ -423,10 +706,39 @@ object AnimeWorldArt {
             widthFactor = (0.64f - (hopY / tilePx) * 0.45f).coerceAtLeast(0.42f)
         )
 
-        val center = Offset(topLeft.x + tilePx * 0.5f, topLeft.y + tilePx * 0.5f - hopY)
+        val center = Offset(topLeft.x + tilePx * 0.5f, topLeft.y + tilePx * 0.20f - hopY)
+
+        // Subtle anime speed afterimage when sprinting
+        if (motionMode == HeroMotionMode.RUN) {
+            val trailDx = when (facing) {
+                Direction.RIGHT -> -tilePx * 0.18f
+                Direction.LEFT -> tilePx * 0.18f
+                else -> 0f
+            }
+            val trailDy = when (facing) {
+                Direction.DOWN -> -tilePx * 0.14f
+                Direction.UP -> tilePx * 0.14f
+                else -> 0f
+            }
+            with(OriginalHeroAnimator) {
+                drawSegmentedHero(
+                    heroBmp = heroBmp,
+                    verticalHeroBmp = verticalHeroBmp,
+                    center = Offset(center.x + trailDx, center.y + trailDy),
+                    sizePx = tilePx * 1.22f,
+                    facing = facing,
+                    motionMode = motionMode,
+                    stridePhase = stridePhase - 0.5f,
+                    timeSec = timeSec,
+                    alpha = 0.24f
+                )
+            }
+        }
+
         with(OriginalHeroAnimator) {
             drawSegmentedHero(
                 heroBmp = heroBmp,
+                verticalHeroBmp = verticalHeroBmp,
                 center = center,
                 sizePx = tilePx * 1.22f,
                 facing = facing,
@@ -434,6 +746,7 @@ object AnimeWorldArt {
                 stridePhase = stridePhase,
                 timeSec = timeSec,
                 race = race,
+                hairStyle = hairStyle,
                 hairColor = hairColor,
                 eyeColor = eyeColor,
                 faceFeature = faceFeature,
@@ -441,13 +754,31 @@ object AnimeWorldArt {
             )
         }
 
-        // Subtle starlight evolution crest motes when Hero has evolved (Tier 2 or Tier 3)
+        // Luminous evolution aura ring & twin orbiting starlight wisps for Tier 2+
         if (classTier >= 2) {
             val auraCol = if (classTier >= 3) Color(0xFFF472B6) else Color(0xFFFDE047)
-            val orbitX = topLeft.x + tilePx * 0.5f + cos(timeSec * 3.2f) * tilePx * 0.42f
-            val orbitY = topLeft.y + tilePx * 0.5f + sin(timeSec * 3.2f) * tilePx * 0.14f
-            val sz = (tilePx * 0.09f).coerceAtLeast(3f)
-            drawRect(color = auraCol.copy(alpha = 0.85f), topLeft = Offset(orbitX, orbitY), size = Size(sz, sz))
+            val baseCenter = Offset(topLeft.x + tilePx * 0.5f, topLeft.y + tilePx * 0.72f)
+            drawOval(
+                color = auraCol.copy(alpha = 0.28f + 0.14f * sin(timeSec * 4f)),
+                topLeft = Offset(baseCenter.x - tilePx * 0.44f, baseCenter.y - tilePx * 0.14f),
+                size = Size(tilePx * 0.88f, tilePx * 0.28f),
+                style = Stroke(width = (tilePx * 0.04f).coerceAtLeast(1.8f))
+            )
+            for (m in 0..1) {
+                val ang = timeSec * 3.4f + m * PI.toFloat()
+                val orbitX = topLeft.x + tilePx * 0.5f + cos(ang) * tilePx * 0.45f
+                val orbitY = topLeft.y + tilePx * 0.44f + sin(ang) * tilePx * 0.16f
+                drawCircle(
+                    color = auraCol.copy(alpha = 0.38f),
+                    radius = (tilePx * 0.10f).coerceAtLeast(4f),
+                    center = Offset(orbitX, orbitY)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.90f),
+                    radius = (tilePx * 0.045f).coerceAtLeast(2f),
+                    center = Offset(orbitX, orbitY)
+                )
+            }
         }
     }
 
@@ -462,16 +793,19 @@ object AnimeWorldArt {
     }
 
     fun DrawScope.drawOverworldAtmosphere(zone: MapZone, timeSec: Float) {
-        for (i in 0 until 12) {
+        val count = if (zone.isInterior) 7 else 14
+        for (i in 0 until count) {
             val x = ((i * 0.19f + timeSec * (0.035f + (i % 3) * 0.012f)) % 1f) * size.width
             val y = ((i * 0.29f + timeSec * (0.025f + (i % 2) * 0.015f) + sin(timeSec + i) * 0.03f) % 1f) * size.height
             val color = when {
+                zone.isInterior -> Color(0x77FDE047)
                 zone == MapZone.OBSIDIAN_CRYPT -> Color(0x88A855F7)
                 i % 2 == 0 -> Color(0xAAFFFBEB)
                 else -> Color(0xAAFBCFE8)
             }
-            val dot = 4f + (i % 2) * 2f
-            drawRect(color = color, topLeft = Offset(x, y), size = Size(dot, dot))
+            val r = 2.6f + (i % 3) * 1.1f
+            drawCircle(color = color.copy(alpha = 0.28f), radius = r * 2.1f, center = Offset(x, y))
+            drawCircle(color = color, radius = r, center = Offset(x, y))
         }
     }
 }

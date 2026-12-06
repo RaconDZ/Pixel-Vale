@@ -87,7 +87,8 @@ import com.example.game.PixelBattleStage.drawPixelBattleStage
 import com.example.game.TimingGrade
 import com.example.ui.AnimeBattleArt.drawAmbientAnimeMotes
 import com.example.ui.AnimeBattleArt.drawAnimeEnemy
-import com.example.ui.AnimeWorldArt.heroChibiSprite
+import com.example.ui.AnimeWorldArt.heroSpriteSheet
+import com.example.ui.AnimeWorldArt.heroVerticalSpriteSheet
 import com.example.ui.AnimeBattleArt.drawAnimeHero
 import com.example.ui.AnimeBattleArt.drawBattleVfx
 import com.example.ui.AnimeBattleArt.drawParryTelegraphRing
@@ -146,6 +147,7 @@ fun BattleScreen(
     var pendingTimedAction by remember(battle.turnNumber, battle.isHeroTurn) {
         mutableStateOf<PendingTimedAction?>(null)
     }
+    var activeCutIn by remember { mutableStateOf<BattleCutInEvent?>(null) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "anime_idle")
     val idlePhase by infiniteTransition.animateFloat(
@@ -236,7 +238,6 @@ fun BattleScreen(
     val isCritVignette = remember { mutableStateOf(false) }
     val enemyFlash = remember { Animatable(0f) }
     val heroFlash = remember { Animatable(0f) }
-    var activeCutIn by remember { mutableStateOf<BattleCutInEvent?>(null) }
 
     LaunchedEffect(battle.vfxTick) {
         if (battle.vfxTick > 0) {
@@ -300,10 +301,11 @@ fun BattleScreen(
 
     val zone = MapZone.fromId(slot.mapId)
     val backdropRes = if (zone == MapZone.OBSIDIAN_CRYPT) {
-        R.drawable.img_anime_battle_crypt_1796372157263
+        R.drawable.img_battle_bg_obsidian_crypt_1796595357733
     } else {
-        R.drawable.img_anime_battle_forest_1796372158046
+        R.drawable.img_battle_bg_forest_glade_1796595357890
     }
+    val backdropBmp = AnimeWorldArt.rememberAsyncDrawableBitmap(backdropRes, maxDimPx = 1200)
 
     val equippedWeapon = GameCatalog.weaponById(slot.weaponId)
     val isMagicAttack = equippedWeapon.weaponStyle == WeaponStyle.MAGIC ||
@@ -352,6 +354,9 @@ fun BattleScreen(
                             }
                             if (battle.isEnemyBroken) {
                                 PixelBadge(text = "BROKEN 1.65x", accentColor = SunlitGold)
+                            }
+                            if (battle.isAmbush && battle.turnNumber == 1) {
+                                PixelBadge(text = "AMBUSHED!", accentColor = CrimsonDanger)
                             }
                         }
                         Text(
@@ -473,21 +478,28 @@ fun BattleScreen(
                         }
                     }
             ) {
-                val currentContext = LocalContext.current
-                val heroBmp = heroChibiSprite(currentContext, slot.heroClassEnum())
+                val heroClassEnum = slot.heroClassEnum()
+                val heroBmp = AnimeWorldArt.rememberHeroSpriteSheet(heroClassEnum, slot.gender)
+                val verticalHeroBmp = AnimeWorldArt.rememberHeroVerticalSpriteSheet(heroClassEnum, slot.gender)
+                val classAuraColor = when (heroClassEnum) {
+                    HeroClass.BLADE_VANGUARD -> SunlitGold
+                    HeroClass.ARCANE_WEAVER -> MysticViolet
+                    HeroClass.SPELLBLADE -> ArcaneMp
+                }
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawPixelBattleStage(zone, idlePhase * 2.2f)
+                    drawPixelBattleStage(zone, backdropBmp, idlePhase * 2.2f)
                     drawAmbientAnimeMotes(idlePhase)
 
                     val unitSize = (minOf(size.width, size.height) * 0.36f).coerceIn(88f, 210f)
                     val hArc = sin(heroCurve.value * PI.toFloat())
                     val heroBaseCenter = Offset(size.width * 0.22f, size.height * 0.74f)
-                    val windupStep = if (pendingTimedAction != null) size.width * 0.06f else 0f
+                    // Coiled windup steps back slightly before explosive lunge
+                    val windupStep = if (pendingTimedAction != null) -size.width * 0.032f else 0f
                     val heroRecoilX = -heroFlash.value * size.width * 0.07f
                     val heroCenter = Offset(
-                        x = heroBaseCenter.x + windupStep + hArc * size.width * 0.35f + heroRecoilX,
-                        y = heroBaseCenter.y - hArc * size.height * 0.14f
+                        x = heroBaseCenter.x + windupStep + hArc * size.width * 0.38f + heroRecoilX,
+                        y = heroBaseCenter.y - hArc * size.height * 0.15f
                     )
 
                     val eArc = sin(enemyCurve.value * PI.toFloat())
@@ -498,26 +510,30 @@ fun BattleScreen(
                         y = size.height * 0.72f + eArc * size.height * 0.08f
                     )
 
-                    // Anime motion-blur afterimage trails along parabolic jump-dash curve
-                    if (hArc > 0.08f) {
-                        for (ghostIdx in 2 downTo 1) {
-                            val ghostT = (heroCurve.value - ghostIdx * 0.10f).coerceIn(0f, 1f)
+                    // 3 class-tinted anime smear afterimages along parabolic jump-dash curve
+                    if (hArc > 0.06f) {
+                        for (ghostIdx in 3 downTo 1) {
+                            val ghostT = (heroCurve.value - ghostIdx * 0.075f).coerceIn(0f, 1f)
                             val gArc = sin(ghostT * PI.toFloat())
                             val ghostCenter = Offset(
-                                x = heroBaseCenter.x + gArc * size.width * 0.35f,
-                                y = heroBaseCenter.y - gArc * size.height * 0.14f
+                                x = heroBaseCenter.x + gArc * size.width * 0.38f,
+                                y = heroBaseCenter.y - gArc * size.height * 0.15f
                             )
                             drawAnimeHero(
                                 center = ghostCenter,
                                 unitSize = unitSize,
                                 heroBmp = heroBmp,
+                                verticalHeroBmp = verticalHeroBmp,
                                 classTier = slot.classTier.toInt(),
                                 stance = battle.heroStance,
                                 isDefending = false,
                                 idlePhase = idlePhase,
-                                alpha = 0.22f / ghostIdx,
+                                alpha = 0.28f / ghostIdx,
                                 isAttackPose = true,
+                                attackProgress = ghostT,
+                                smearTint = classAuraColor,
                                 race = slot.race,
+                                hairStyle = slot.hairStyle,
                                 hairColor = slot.hairColor,
                                 eyeColor = slot.eyeColor,
                                 faceFeature = slot.faceFeature,
@@ -530,14 +546,17 @@ fun BattleScreen(
                         center = heroCenter,
                         unitSize = unitSize,
                         heroBmp = heroBmp,
+                        verticalHeroBmp = verticalHeroBmp,
                         classTier = slot.classTier.toInt(),
                         stance = battle.heroStance,
                         isDefending = battle.isHeroDefending,
                         idlePhase = idlePhase,
-                        isAttackPose = hArc > 0.15f,
+                        isAttackPose = hArc > 0.06f,
                         isWindupDash = pendingTimedAction != null,
+                        attackProgress = heroCurve.value,
                         hitFlashAlpha = heroFlash.value,
                         race = slot.race,
+                        hairStyle = slot.hairStyle,
                         hairColor = slot.hairColor,
                         eyeColor = slot.eyeColor,
                         faceFeature = slot.faceFeature,
@@ -611,6 +630,14 @@ fun BattleScreen(
                             .align(Alignment.TopCenter)
                             .padding(top = 12.dp)
                     )
+                } else if (battle.isAmbush && battle.turnNumber == 1 && !battle.isHeroTurn) {
+                    PixelBadge(
+                        text = "AMBUSHED — ENEMY STRIKES FIRST!",
+                        accentColor = CrimsonDanger,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp)
+                    )
                 }
 
                 // Floating damage / heal / parry / break popup badge
@@ -657,10 +684,15 @@ fun BattleScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = slot.heroClassEnum().portraitRes()),
-                        contentDescription = "${slot.heroName} class portrait",
-                        contentScale = ContentScale.Crop,
+                    HeroAppearanceBustCanvas(
+                        heroClass = slot.heroClassEnum(),
+                        gender = slot.gender,
+                        race = slot.race,
+                        hairStyle = slot.hairStyle,
+                        hairColor = slot.hairColor,
+                        eyeColor = slot.eyeColor,
+                        faceFeature = slot.faceFeature,
+                        outfitStyle = slot.outfitStyle,
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(10.dp))
@@ -696,7 +728,7 @@ fun BattleScreen(
                     PixelStatBar(
                         label = "HP",
                         current = slot.hp.toInt(),
-                        max = slot.maxHp.toInt(),
+                        max = slot.effectiveMaxHp(),
                         fillColor = EmeraldHp,
                         trackColor = EmeraldHpDark,
                         modifier = Modifier.weight(1f)
@@ -704,7 +736,7 @@ fun BattleScreen(
                     PixelStatBar(
                         label = "MP",
                         current = slot.mp.toInt(),
-                        max = slot.maxMp.toInt(),
+                        max = slot.effectiveMaxMp(),
                         fillColor = ArcaneMp,
                         trackColor = ArcaneMpDark,
                         modifier = Modifier.weight(1f)
@@ -912,7 +944,7 @@ fun BattleScreen(
                                                         } else {
                                                             activeCutIn = BattleCutInEvent(
                                                                 abilityName = skill.name.uppercase(),
-                                                                subtitle = "${skill.damageMultiplier}x IMPACT • ${skill.mpCost} MP",
+                                                                subtitle = "${skill.powerMultiplier}x IMPACT • ${skill.mpCost} MP",
                                                                 themeColor = btnColor
                                                             )
                                                             pendingTimedAction = PendingTimedAction.SkillCast(skill)
@@ -1187,10 +1219,15 @@ fun ClassEvolutionCeremonyOverlay(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Image(
-                    painter = painterResource(id = slot.heroClassEnum().portraitRes()),
-                    contentDescription = "${bonus.newTitle} illustration",
-                    contentScale = ContentScale.Crop,
+                HeroAppearanceBustCanvas(
+                    heroClass = slot.heroClassEnum(),
+                    gender = slot.gender,
+                    race = slot.race,
+                    hairStyle = slot.hairStyle,
+                    hairColor = slot.hairColor,
+                    eyeColor = slot.eyeColor,
+                    faceFeature = slot.faceFeature,
+                    outfitStyle = slot.outfitStyle,
                     modifier = Modifier
                         .size(104.dp)
                         .clip(RoundedCornerShape(18.dp))

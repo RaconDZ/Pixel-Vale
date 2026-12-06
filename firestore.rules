@@ -29,7 +29,10 @@ service cloud.firestore {
              data.heroName is string && data.heroName.size() >= 1 && data.heroName.size() <= 24 &&
              data.heroClass in ['BLADE_VANGUARD', 'ARCANE_WEAVER', 'SPELLBLADE'] &&
              data.classTier is int && data.classTier >= 1 && data.classTier <= 3 &&
-             data.mapId in ['oakhaven_village', 'whispering_woods', 'obsidian_crypt'] &&
+             data.mapId in [
+               'hero_cottage', 'oakhaven_village', 'blacksmith_interior',
+               'inn_interior', 'whispering_woods', 'obsidian_crypt'
+             ] &&
              data.posX is int && data.posX >= 0 && data.posX <= 63 &&
              data.posY is int && data.posY >= 0 && data.posY <= 63 &&
              data.facing in ['UP', 'DOWN', 'LEFT', 'RIGHT'] &&
@@ -49,6 +52,7 @@ service cloud.firestore {
              data.elixirs is int && data.elixirs >= 0 && data.elixirs <= 99 &&
              data.weaponId is string && data.weaponId.size() >= 1 && data.weaponId.size() <= 40 &&
              data.armorId is string && data.armorId.size() >= 1 && data.armorId.size() <= 40 &&
+             (!('accessoryId' in data) || (data.accessoryId is string && data.accessoryId.size() <= 40)) &&
              data.ownedGear is list && data.ownedGear.size() <= 30 &&
              (data.ownedGear.size() == 0 || data.ownedGear[0] is string) &&
              data.openedChests is list && data.openedChests.size() <= 30 &&
@@ -57,6 +61,13 @@ service cloud.firestore {
              (data.defeatedBosses.size() == 0 || data.defeatedBosses[0] is string) &&
              (!('seenCutscenes' in data) || (data.seenCutscenes is list && data.seenCutscenes.size() <= 30 && (data.seenCutscenes.size() == 0 || data.seenCutscenes[0] is string))) &&
              (!('discoveredLore' in data) || (data.discoveredLore is list && data.discoveredLore.size() <= 20 && (data.discoveredLore.size() == 0 || data.discoveredLore[0] is string))) &&
+             (!('gender' in data) || (data.gender is string && data.gender.size() <= 24)) &&
+             (!('race' in data) || (data.race is string && data.race.size() <= 24)) &&
+             (!('hairStyle' in data) || (data.hairStyle is string && data.hairStyle.size() <= 32)) &&
+             (!('hairColor' in data) || (data.hairColor is string && data.hairColor.size() <= 32)) &&
+             (!('eyeColor' in data) || (data.eyeColor is string && data.eyeColor.size() <= 32)) &&
+             (!('faceFeature' in data) || (data.faceFeature is string && data.faceFeature.size() <= 32)) &&
+             (!('outfitStyle' in data) || (data.outfitStyle is string && data.outfitStyle.size() <= 32)) &&
              data.questStage is int && data.questStage >= 0 && data.questStage <= 10 &&
              data.monstersSlain is int && data.monstersSlain >= 0 && data.monstersSlain <= 999999;
     }
@@ -83,8 +94,10 @@ service cloud.firestore {
                          'mapId', 'posX', 'posY', 'facing',
                          'level', 'xp', 'totalXp', 'hp', 'maxHp', 'mp', 'maxMp',
                          'atk', 'def', 'spd', 'gold', 'potions', 'ethers', 'elixirs',
-                         'weaponId', 'armorId', 'ownedGear', 'openedChests',
+                         'weaponId', 'armorId', 'accessoryId', 'ownedGear', 'openedChests',
                          'defeatedBosses', 'seenCutscenes', 'discoveredLore',
+                         'gender', 'race', 'hairStyle', 'hairColor',
+                         'eyeColor', 'faceFeature', 'outfitStyle',
                          'questStage', 'monstersSlain', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdAt is timestamp &&
@@ -106,7 +119,7 @@ service cloud.firestore {
                          'mapId', 'posX', 'posY', 'facing',
                          'level', 'xp', 'totalXp', 'hp', 'maxHp', 'mp', 'maxMp',
                          'atk', 'def', 'spd', 'gold', 'potions', 'ethers', 'elixirs',
-                         'weaponId', 'armorId', 'ownedGear', 'openedChests',
+                         'weaponId', 'armorId', 'accessoryId', 'ownedGear', 'openedChests',
                          'defeatedBosses', 'seenCutscenes', 'discoveredLore',
                          'questStage', 'monstersSlain', 'updatedAt'
                        ]);

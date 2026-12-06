@@ -2,15 +2,30 @@ package com.example.game
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.example.data.MapZone
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 object PixelBattleStage {
 
-    fun DrawScope.drawPixelBattleStage(zone: MapZone, timeSec: Float) {
+    fun DrawScope.drawPixelBattleStage(zone: MapZone, backdropBitmap: ImageBitmap?, timeSec: Float) {
+        if (backdropBitmap != null) {
+            drawImage(
+                image = backdropBitmap,
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                filterQuality = FilterQuality.Medium
+            )
+            return
+        }
+
         val isCrypt = zone == MapZone.OBSIDIAN_CRYPT
         val isWoods = zone == MapZone.WHISPERING_WOODS
 

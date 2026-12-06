@@ -106,33 +106,159 @@ object WorldMaps {
                     'F' -> TileType.FOUNTAIN
                     'S' -> TileType.SIGNPOST
                     'C' -> TileType.CAMPFIRE
+                    // Interior building characters
+                    'W' -> TileType.WOOD_FLOOR
+                    'r' -> TileType.CARPET
+                    'I' -> TileType.INTERIOR_WALL
+                    'b' -> TileType.BED
+                    'a' -> TileType.ANVIL_COUNTER
+                    'B' -> TileType.BOOKSHELF
+                    'h' -> TileType.HEARTH
+                    'd' -> TileType.DOOR_MAT
                     else -> TileType.GRASS
                 }
             }
         }
     }
 
+    val heroCottage: MapDefinition by lazy {
+        val grid = parseGrid(
+            listOf(
+                "IIIIIIIIIIII",
+                "IIIIIIIIIIII",
+                "IBBBBhhWWbbI",
+                "IBBBBWWWWbbI",
+                "IWWWWWWWWbbI",
+                "IWWWrrrrWWWI",
+                "IWWWrrrrWBBI",
+                "IWWWrrrrWSBI",
+                "IWWWWWWWWBBI",
+                "IWWWWWWWWWWI",
+                "IIIIIddIIIII",
+                "IIIIIIIIIIII"
+            )
+        )
+        MapDefinition(
+            zone = MapZone.HERO_COTTAGE,
+            width = 12,
+            height = 12,
+            tiles = grid,
+            chests = listOf(
+                ChestObject(id = "cottage_keepsake_chest", x = 1, y = 6, gold = 30, potions = 1, ethers = 1)
+            ),
+            portals = listOf(
+                PortalWarp(x = 5, y = 10, targetZone = MapZone.OAKHAVEN_VILLAGE, targetX = 4, targetY = 7),
+                PortalWarp(x = 6, y = 10, targetZone = MapZone.OAKHAVEN_VILLAGE, targetX = 4, targetY = 7)
+            ),
+            signposts = listOf(
+                SignpostNode(
+                    x = 9, y = 7,
+                    message = "Childhood Journal: \"I've kept this cottage tidy since I was seven years old—just me, my wooden bookshelf, and a crackling hearth. Step south onto the doormat whenever I'm ready to greet Oakhaven!\""
+                )
+            ),
+            campfires = listOf(5 to 2, 6 to 2)
+        )
+    }
+
+    val blacksmithInterior: MapDefinition by lazy {
+        val grid = parseGrid(
+            listOf(
+                "IIIIIIIIIIII",
+                "IIIIIIIIIIII",
+                "IBBBWhhWWBBI",
+                "IBBBWWWWWBIZ",
+                "IWWWWWWWWWWI",
+                "IaaaWWWaWWBI",
+                "IaaaWWWaWWBI",
+                "IWWWrrrrWWBI",
+                "IWSWrrrrWaaI",
+                "IWWWWWWWWaaI",
+                "IIIIIddIIIII",
+                "IIIIIIIIIIII"
+            ).map { it.replace('Z', 'I') }
+        )
+        MapDefinition(
+            zone = MapZone.BLACKSMITH_INTERIOR,
+            width = 12,
+            height = 12,
+            tiles = grid,
+            npcs = listOf(
+                NpcActor("smith_gareth", "Blacksmith Gareth", NpcRole.BLACKSMITH, x = 5, y = 4)
+            ),
+            portals = listOf(
+                PortalWarp(x = 5, y = 10, targetZone = MapZone.OAKHAVEN_VILLAGE, targetX = 12, targetY = 7),
+                PortalWarp(x = 6, y = 10, targetZone = MapZone.OAKHAVEN_VILLAGE, targetX = 12, targetY = 7)
+            ),
+            signposts = listOf(
+                SignpostNode(
+                    x = 2, y = 8,
+                    message = "Ember Forge Order Board: Weapons, Armor & Relics are custom-fitted to your Hero Class. Speak with Gareth by the forge fire!"
+                )
+            ),
+            campfires = listOf(5 to 2, 6 to 2)
+        )
+    }
+
+    val innInterior: MapDefinition by lazy {
+        val grid = parseGrid(
+            listOf(
+                "IIIIIIIIIIII",
+                "IIIIIIIIIIII",
+                "IhhBBaaaaaaI",
+                "IWWWWaaaaaaI",
+                "IaaWSWWWWbbI",
+                "IWWWWrrrrbbI",
+                "IWWaarrrrbbI",
+                "IWWaarrrrbbI",
+                "IWWWWrrrrbbI",
+                "IaaWWWWWWbbI",
+                "IIIIIddIIIII",
+                "IIIIIIIIIIII"
+            )
+        )
+        MapDefinition(
+            zone = MapZone.INN_INTERIOR,
+            width = 12,
+            height = 12,
+            tiles = grid,
+            npcs = listOf(
+                NpcActor("inn_mira", "Innkeeper Mira", NpcRole.INNKEEPER, x = 6, y = 4)
+            ),
+            portals = listOf(
+                PortalWarp(x = 5, y = 10, targetZone = MapZone.OAKHAVEN_VILLAGE, targetX = 13, targetY = 15),
+                PortalWarp(x = 6, y = 10, targetZone = MapZone.OAKHAVEN_VILLAGE, targetX = 13, targetY = 15)
+            ),
+            signposts = listOf(
+                SignpostNode(
+                    x = 4, y = 4,
+                    message = "Starlight Inn Ledger: Free hearth rest for villagers of Oakhaven—restores full HP & MP and saves your chronicle!"
+                )
+            ),
+            campfires = listOf(1 to 2, 2 to 2)
+        )
+    }
+
     val oakhavenVillage: MapDefinition by lazy {
         val grid = parseGrid(
             listOf(
-                "TTTTTTTTTTTTTTTTTT",
-                "TTTTTTTTTTTTTTTTTT",
-                "TTTTTTTTPPTTTTTTTT",
                 "TTTTTTTTppTTTTTTTT",
-                "TTTTTTTppppTTTTTTT",
-                "TTTTTTppppppTTTTTT",
-                "TTTTTTppppppTTTTTT",
-                "TTTTpppppppppTTTTT",
-                "TTTTpppppppppppTTT",
-                "TTTTTTpppppppppTTT",
-                "TpwwwwppppFppppTTT",
-                "Tp====ppppFppppTTT",
-                "TpwwwwpppppppppTTT",
-                "TTTTTTTppppppppTTT",
-                "TTTTTTTTpppppppTTT",
-                "TTTTTTTTTTTTTTTTTT",
-                "TTTTTTTTTTTTTTTTTT",
-                "TTTTTTTTTTTTTTTTTT"
+                "TTTTTTTTppTTTTTTTT",
+                "TTTTTTTTPPTTTTTTTT",
+                "TTHHHHHTppTHHHHHTT",
+                "TTHHHHHTppHHHHHHTT",
+                "TTHHHHHTppHHHHHHTT",
+                "TTHHPHHHppHHPssHTT",
+                "TTHHpHHpppssssHHTT",
+                "TTHpppppssFFssppTT",
+                "TTpHpppsFFssHHppTT",
+                "TT.HHHHpsspHHHHHTT",
+                "TTwTTHHppppHHHHHTT",
+                "TTwwTT.ppppHHHHHTT",
+                "Twww.ppppppHHHHHTT",
+                "Tww==ppppppSHPPHpT",
+                "Tp==w.ppppppppppTT",
+                "TppwwwT.ppTHHHTpTT",
+                "TTTTTTTTppTTTTTTTT"
             )
         )
         MapDefinition(
@@ -141,14 +267,34 @@ object WorldMaps {
             height = 18,
             tiles = grid,
             npcs = listOf(
-                NpcActor("elder_rowan", "Elder Rowan", NpcRole.ELDER, x = 7, y = 5),
-                NpcActor("smith_gareth", "Blacksmith Gareth", NpcRole.BLACKSMITH, x = 6, y = 6),
-                NpcActor("inn_mira", "Innkeeper Mira", NpcRole.INNKEEPER, x = 12, y = 7)
+                NpcActor("elder_rowan", "Elder Rowan", NpcRole.ELDER, x = 7, y = 9)
             ),
             chests = listOf(
-                ChestObject(id = "village_chest_1", x = 1, y = 12, gold = 45, potions = 2)
+                ChestObject(id = "village_chest_1", x = 1, y = 16, gold = 45, potions = 2)
             ),
             portals = listOf(
+                // Walkable building doorways!
+                PortalWarp(
+                    x = 4, y = 6,
+                    targetZone = MapZone.HERO_COTTAGE,
+                    targetX = 5, targetY = 9
+                ),
+                PortalWarp(
+                    x = 12, y = 6,
+                    targetZone = MapZone.BLACKSMITH_INTERIOR,
+                    targetX = 5, targetY = 9
+                ),
+                PortalWarp(
+                    x = 13, y = 14,
+                    targetZone = MapZone.INN_INTERIOR,
+                    targetX = 5, targetY = 9
+                ),
+                PortalWarp(
+                    x = 14, y = 14,
+                    targetZone = MapZone.INN_INTERIOR,
+                    targetX = 5, targetY = 9
+                ),
+                // Northern Hollowed Oak Gate -> Whispering Woods
                 PortalWarp(
                     x = 8, y = 2,
                     targetZone = MapZone.WHISPERING_WOODS,
@@ -162,14 +308,14 @@ object WorldMaps {
             ),
             signposts = listOf(
                 SignpostNode(
-                    x = 1, y = 10,
-                    message = "Oakhaven Overlook: Cross east through Lantern Square and head north through the Hollowed Oak Gate toward Whispering Woods!"
+                    x = 11, y = 14,
+                    message = "Oakhaven Directory: Top-Left = Your Cottage • Top-Right = Gareth's Ember Forge • Right = Mira's Starlight Inn • North Arch = Whispering Woods."
                 )
             ),
             loreTablets = StoryCatalog.loreEntries
                 .filter { it.zone == MapZone.OAKHAVEN_VILLAGE }
                 .map { LoreTabletNode(it.id, it.tabletX, it.tabletY) },
-            fountains = listOf(10 to 10, 10 to 11)
+            fountains = listOf(8 to 8, 9 to 8, 8 to 9, 9 to 9)
         )
     }
 
@@ -179,18 +325,18 @@ object WorldMaps {
                 "TTTTTTTTTTTTTTTTTT",
                 "TTTTTTTTTTTTTTTTTT",
                 "TTTTTTTTPPTTTTTTTT",
-                "TTTTTTTTppTTTTTTTT",
-                "TTTTTTTppppTTTTTTT",
-                "TTTTTTppppppTTTTTT",
-                "TTTTp.pppppp.TTTTT",
-                "TTTT..ppppp.wwwTTT",
-                "TTppppp..Cp.====pT",
-                "TTTpppppppp.wwwppT",
-                "TTTT..tttttwwwwppT",
-                "TTTTT..ppppwwwwTTT",
-                "TTTwwwww==wwwwwwTT",
-                "TTwwwwww==wwwwwTTT",
-                "TTwwwwww==wwwwwTTT",
+                "TTTTTTTccccTTTTTTT",
+                "TTTTTTccccccTTTTTT",
+                "TTTTTTccccccTTTTTT",
+                "TTTTp.cccccc.TTTTT",
+                "TTTT..pppppp..TTTT",
+                "TTTtpppppC.ppppppT",
+                "TTTtpppp...ppppppT",
+                "TTTT.tttppppppppTT",
+                "Twwwwwww==wwwww==T",
+                "Twwwwwww==wwwww==T",
+                "Twwwwwww==wwwww==T",
+                "TTTTTTww==wwwwwppT",
                 "TTTTTTTSppTTTTTTTT",
                 "TTTTTTTTppTTTTTTTT",
                 "TTTTTTTTPPTTTTTTTT"
@@ -202,7 +348,7 @@ object WorldMaps {
             height = 18,
             tiles = grid,
             chests = listOf(
-                ChestObject(id = "woods_chest_1", x = 16, y = 10, gold = 75, ethers = 2),
+                ChestObject(id = "woods_chest_1", x = 15, y = 10, gold = 75, ethers = 2),
                 ChestObject(id = "woods_chest_2", x = 4, y = 6, gearId = "leather_jerkin", potions = 1)
             ),
             bosses = listOf(
@@ -215,9 +361,9 @@ object WorldMaps {
             ),
             roamingEnemies = listOf(
                 RoamingEnemySpawn("woods_slime_west", EnemyKind.MOSS_SLIME, homeX = 5, homeY = 9, patrolDx = 2, patrolDy = 0, speedTilesPerSec = 0.95f),
-                RoamingEnemySpawn("woods_slime_east", EnemyKind.MOSS_SLIME, homeX = 9, homeY = 10, patrolDx = 1, patrolDy = 0, speedTilesPerSec = 1.0f),
-                RoamingEnemySpawn("woods_goblin_west", EnemyKind.GOBLIN_RAIDER, homeX = 6, homeY = 5, patrolDx = 0, patrolDy = 2, speedTilesPerSec = 1.25f),
-                RoamingEnemySpawn("woods_goblin_east", EnemyKind.GOBLIN_RAIDER, homeX = 10, homeY = 5, patrolDx = 0, patrolDy = 2, speedTilesPerSec = 1.25f)
+                RoamingEnemySpawn("woods_slime_east", EnemyKind.MOSS_SLIME, homeX = 11, homeY = 10, patrolDx = 1, patrolDy = 0, speedTilesPerSec = 1.0f),
+                RoamingEnemySpawn("woods_goblin_west", EnemyKind.GOBLIN_RAIDER, homeX = 6, homeY = 6, patrolDx = 0, patrolDy = 2, speedTilesPerSec = 1.25f),
+                RoamingEnemySpawn("woods_goblin_east", EnemyKind.GOBLIN_RAIDER, homeX = 10, homeY = 6, patrolDx = 0, patrolDy = 2, speedTilesPerSec = 1.25f)
             ),
             portals = listOf(
                 PortalWarp(
@@ -246,7 +392,7 @@ object WorldMaps {
             signposts = listOf(
                 SignpostNode(
                     x = 7, y = 15,
-                    message = "Whispering Woods: Beware tall grass! Use Crimson Flare against Spirit Slimes and the Thorn Treant guarding the Crypt."
+                    message = "Whispering Woods: Roaming monsters will spot & chase you! Outrun them or prepare for an ambush strike."
                 )
             ),
             loreTablets = StoryCatalog.loreEntries
@@ -261,16 +407,16 @@ object WorldMaps {
             listOf(
                 "##################",
                 "##################",
-                "##################",
-                "###cccccccccccc###",
-                "##cc*cc*cc*cc*cc##",
-                "##c____________c##",
-                "########==########",
-                "########=C########",
-                "########==########",
-                "########==########",
+                "#####cccccccc#####",
                 "##cccccccccccccc##",
-                "##______c*______##",
+                "##cc*ccc**ccc*cc##",
+                "##cc__________cc##",
+                "##cc####==####cc##",
+                "##cc####=C####cc##",
+                "##cc####==####cc##",
+                "#cccccccccc*ccccc#",
+                "#cc*___*__c*__*_c#",
+                "####ccccccccccc###",
                 "########==########",
                 "########==########",
                 "########==########",
@@ -285,8 +431,8 @@ object WorldMaps {
             height = 18,
             tiles = grid,
             chests = listOf(
-                ChestObject(id = "crypt_chest_1", x = 4, y = 4, elixirs = 1, gold = 140),
-                ChestObject(id = "crypt_chest_2", x = 13, y = 4, gearId = "runic_broadsword")
+                ChestObject(id = "crypt_chest_1", x = 3, y = 4, elixirs = 1, gold = 140),
+                ChestObject(id = "crypt_chest_2", x = 14, y = 4, gearId = "runic_broadsword")
             ),
             bosses = listOf(
                 BossEncounterNode(
@@ -297,10 +443,10 @@ object WorldMaps {
                 )
             ),
             roamingEnemies = listOf(
-                RoamingEnemySpawn("crypt_skel_south", EnemyKind.CRYPT_SKELETON, homeX = 2, homeY = 11, patrolDx = 4, patrolDy = 0, speedTilesPerSec = 1.15f),
-                RoamingEnemySpawn("crypt_wisp_east", EnemyKind.SHADOW_WISP, homeX = 11, homeY = 11, patrolDx = 4, patrolDy = 0, speedTilesPerSec = 1.35f),
-                RoamingEnemySpawn("crypt_skel_mid", EnemyKind.CRYPT_SKELETON, homeX = 2, homeY = 5, patrolDx = 4, patrolDy = 0, speedTilesPerSec = 1.20f),
-                RoamingEnemySpawn("crypt_golem_north", EnemyKind.OBSIDIAN_GOLEM, homeX = 11, homeY = 5, patrolDx = 4, patrolDy = 0, speedTilesPerSec = 0.85f)
+                RoamingEnemySpawn("crypt_skel_south", EnemyKind.CRYPT_SKELETON, homeX = 3, homeY = 10, patrolDx = 4, patrolDy = 0, speedTilesPerSec = 1.15f),
+                RoamingEnemySpawn("crypt_wisp_east", EnemyKind.SHADOW_WISP, homeX = 11, homeY = 10, patrolDx = 4, patrolDy = 0, speedTilesPerSec = 1.35f),
+                RoamingEnemySpawn("crypt_skel_mid", EnemyKind.CRYPT_SKELETON, homeX = 4, homeY = 5, patrolDx = 3, patrolDy = 0, speedTilesPerSec = 1.20f),
+                RoamingEnemySpawn("crypt_golem_north", EnemyKind.OBSIDIAN_GOLEM, homeX = 10, homeY = 5, patrolDx = 3, patrolDy = 0, speedTilesPerSec = 0.85f)
             ),
             portals = listOf(
                 PortalWarp(
@@ -322,7 +468,10 @@ object WorldMaps {
     }
 
     fun byZone(zone: MapZone): MapDefinition = when (zone) {
+        MapZone.HERO_COTTAGE -> heroCottage
         MapZone.OAKHAVEN_VILLAGE -> oakhavenVillage
+        MapZone.BLACKSMITH_INTERIOR -> blacksmithInterior
+        MapZone.INN_INTERIOR -> innInterior
         MapZone.WHISPERING_WOODS -> whisperingWoods
         MapZone.OBSIDIAN_CRYPT -> obsidianCrypt
     }

@@ -24,7 +24,16 @@ enum class TileType(val walkable: Boolean, val triggersEncounter: Boolean = fals
     PORTAL(true),
     FOUNTAIN(false),
     SIGNPOST(false),
-    CAMPFIRE(false)
+    CAMPFIRE(false),
+    // Interior building room tiles
+    WOOD_FLOOR(true),
+    CARPET(true),
+    INTERIOR_WALL(false),
+    BED(false),
+    ANVIL_COUNTER(false),
+    BOOKSHELF(false),
+    HEARTH(false),
+    DOOR_MAT(true)
 }
 
 enum class NpcRole {

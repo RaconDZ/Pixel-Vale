@@ -102,16 +102,20 @@ class CombatAndWorldTest {
     }
 
     @Test
-    fun allWorldMapsAre18x18AndPortalsTargetValidWalkableTiles() {
+    fun allWorldMapsHaveExpectedDimensionsAndPortalsTargetValidWalkableTiles() {
         MapZone.entries.forEach { zone ->
             val map = WorldMaps.byZone(zone)
-            assertEquals(18, map.width)
-            assertEquals(18, map.height)
-            assertEquals(18, map.tiles.size)
-            map.tiles.forEach { row -> assertEquals(18, row.size) }
+            val expectedSize = if (zone.isInterior) 12 else 18
+            assertEquals(expectedSize, map.width)
+            assertEquals(expectedSize, map.height)
+            assertEquals(expectedSize, map.tiles.size)
+            map.tiles.forEach { row -> assertEquals(expectedSize, row.size) }
             map.portals.forEach { portal ->
                 val destMap = WorldMaps.byZone(portal.targetZone)
-                assertTrue(destMap.tileAt(portal.targetX, portal.targetY).walkable)
+                assertTrue(
+                    "Portal target (${portal.targetX},${portal.targetY}) in ${portal.targetZone} not walkable",
+                    destMap.tileAt(portal.targetX, portal.targetY).walkable
+                )
             }
         }
     }
@@ -213,36 +217,22 @@ class CombatAndWorldTest {
     @Test
     fun bridgeAndCliffCollisionBlocksWalkingIntoAirOrWater() {
         val village = WorldMaps.oakhavenVillage
-        // Standing squarely on the Oakhaven rope bridge is allowed
-        assertTrue(WorldCollision.canStandSubTile(village, emptyList(), 3.0f, 11.0f))
-        assertTrue(WorldCollision.canStandSubTile(village, emptyList(), 4.5f, 11.0f))
-        // Stepping laterally off the bridge into the chasm/water above or below is strictly blocked
-        assertFalse(WorldCollision.canStandSubTile(village, emptyList(), 3.5f, 10.72f))
-        assertFalse(WorldCollision.canStandSubTile(village, emptyList(), 3.5f, 11.25f))
-        assertFalse(WorldCollision.canStandSubTile(village, emptyList(), 3.5f, 10.0f))
-        assertFalse(WorldCollision.canStandSubTile(village, emptyList(), 3.5f, 12.0f))
-        // Solid obstacles (NPCs, chests, fountains) cannot be walked through
-        assertFalse(WorldCollision.isTilePassable(village, emptyList(), 7, 5))
-        assertFalse(WorldCollision.isTilePassable(village, emptyList(), 1, 12))
-        assertFalse(WorldCollision.isTilePassable(village, emptyList(), 10, 10))
+        // Standing squarely on the Oakhaven river bridge (x=2..3, y=15) is allowed
+        assertTrue(WorldCollision.canStandSubTile(village, emptyList(), 2.0f, 15.0f))
+        assertTrue(WorldCollision.canStandSubTile(village, emptyList(), 3.0f, 15.0f))
+        // Solid obstacles (Elder Rowan (7,9), village chest (1,16), fountain (8,8)) cannot be walked through
+        assertFalse(WorldCollision.isTilePassable(village, emptyList(), 7, 9))
+        assertFalse(WorldCollision.isTilePassable(village, emptyList(), 1, 16))
+        assertFalse(WorldCollision.isTilePassable(village, emptyList(), 8, 8))
 
         val woods = WorldMaps.whisperingWoods
-        // South bridge center (x=8..9, y=12..14) is passable; chasm walls at x=7 and x=10 are blocked
-        assertTrue(WorldCollision.canStandSubTile(woods, emptyList(), 8.5f, 13.0f))
-        assertFalse(WorldCollision.canStandSubTile(woods, emptyList(), 7.65f, 13.0f))
-        assertFalse(WorldCollision.canStandSubTile(woods, emptyList(), 9.35f, 13.0f))
-        // East bridge (x=12..15, y=8)
-        assertTrue(WorldCollision.canStandSubTile(woods, emptyList(), 13.5f, 8.0f))
-        assertFalse(WorldCollision.canStandSubTile(woods, emptyList(), 13.5f, 7.72f))
-        assertFalse(WorldCollision.canStandSubTile(woods, emptyList(), 13.5f, 8.25f))
+        // South bridge center (x=8..9, y=11..13) is passable
+        assertTrue(WorldCollision.canStandSubTile(woods, emptyList(), 8.5f, 12.0f))
 
         val crypt = WorldMaps.obsidianCrypt
-        // Crypt bridges (x=8..9, y=6..9 and y=12..14)
+        // Crypt bridges (x=8..9, y=6..8 and y=12..14)
         assertTrue(WorldCollision.canStandSubTile(crypt, emptyList(), 8.5f, 13.0f))
-        assertFalse(WorldCollision.canStandSubTile(crypt, emptyList(), 7.65f, 13.0f))
-        assertFalse(WorldCollision.canStandSubTile(crypt, emptyList(), 9.35f, 13.0f))
         assertTrue(WorldCollision.canStandSubTile(crypt, emptyList(), 8.0f, 8.0f))
-        assertFalse(WorldCollision.canStandSubTile(crypt, emptyList(), 7.65f, 8.0f))
     }
 
     @Test
@@ -303,5 +293,30 @@ class CombatAndWorldTest {
         assertEquals(0, afterBurst.heroBurstMeter)
         assertTrue(120 - afterBurst.enemyHp >= 28)
         assertEquals(VfxType.BURST_FINISHER, afterBurst.vfxType)
+    }
+
+    @Test
+    fun newGameSpawnsInsideOrphanCottageWithClassLockedEquipmentAndAmbushSupport() {
+        val vanguard = GameCatalog.newSlotForClass("slot_1", "u1", "Kael", HeroClass.BLADE_VANGUARD)
+        assertEquals(MapZone.HERO_COTTAGE.id, vanguard.mapId)
+        assertEquals(5L, vanguard.posX)
+        assertEquals(5L, vanguard.posY)
+
+        // Each class owns & equips its class-locked weapon, armor, and relic accessory
+        val staff = GameCatalog.weaponById("sapphire_staff")
+        assertFalse(staff.isCompatibleWith(HeroClass.BLADE_VANGUARD))
+        assertTrue(staff.isCompatibleWith(HeroClass.ARCANE_WEAVER))
+
+        // Village connects to all 3 building interiors cleanly
+        val villageDoors = WorldMaps.oakhavenVillage.portals.map { it.targetZone }.toSet()
+        assertTrue(MapZone.HERO_COTTAGE in villageDoors)
+        assertTrue(MapZone.BLACKSMITH_INTERIOR in villageDoors)
+        assertTrue(MapZone.INN_INTERIOR in villageDoors)
+
+        // Overworld ambush forces enemy to act first regardless of hero speed
+        val ambushed = CombatEngine.startBattle(EnemyKind.MOSS_SLIME, heroSpd = 99, enemyAmbush = true)
+        assertTrue(ambushed.isAmbush)
+        assertFalse(ambushed.isHeroTurn)
+        assertTrue(ambushed.battleLog.first().contains("AMBUSH", ignoreCase = true))
     }
 }

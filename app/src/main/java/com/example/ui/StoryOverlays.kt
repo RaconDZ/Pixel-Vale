@@ -288,15 +288,13 @@ fun StoryPortraitBox(
     mood: PortraitMood,
     borderColor: Color
 ) {
-    val context = LocalContext.current
     val heroClass = slot.heroClassEnum()
-    val bmp = remember(portrait, heroClass) {
-        AnimePortraitProvider.resolvePortraitBitmap(
-            context = context,
+    val bmp = if (portrait != PortraitKind.HERO) {
+        AnimePortraitProvider.rememberPortraitBitmap(
             kind = portrait,
             heroClass = heroClass
         )
-    }
+    } else null
 
     Box(
         modifier = Modifier
@@ -314,21 +312,26 @@ fun StoryPortraitBox(
             .border(2.dp, borderColor, RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center
     ) {
-        if (bmp != null) {
+        if (portrait == PortraitKind.HERO) {
+            HeroAppearanceBustCanvas(
+                heroClass = heroClass,
+                gender = slot.gender,
+                race = slot.race,
+                hairStyle = slot.hairStyle,
+                hairColor = slot.hairColor,
+                eyeColor = slot.eyeColor,
+                faceFeature = slot.faceFeature,
+                outfitStyle = slot.outfitStyle,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp))
+            )
+        } else if (bmp != null) {
             Image(
                 bitmap = bmp,
                 contentDescription = "${portrait.name} anime portrait (${mood.badgeLabel})",
                 contentScale = ContentScale.Crop,
                 filterQuality = FilterQuality.High,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(10.dp))
-            )
-        } else {
-            Image(
-                painter = painterResource(id = heroClass.portraitRes()),
-                contentDescription = "${portrait.name} portrait",
-                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(10.dp))

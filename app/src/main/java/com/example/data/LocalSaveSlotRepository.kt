@@ -118,6 +118,7 @@ class LocalSaveSlotRepository(context: Context) : SaveDataSource {
                     elixirs = obj.optLong("elixirs", 0L),
                     weaponId = obj.optString("weaponId", "wooden_sword"),
                     armorId = obj.optString("armorId", "traveler_tunic"),
+                    accessoryId = obj.optString("accessoryId", ""),
                     ownedGear = obj.optJSONArray("ownedGear").toStringList(listOf("wooden_sword", "traveler_tunic")),
                     openedChests = obj.optJSONArray("openedChests").toStringList(emptyList()),
                     defeatedBosses = obj.optJSONArray("defeatedBosses").toStringList(emptyList()),
@@ -127,11 +128,11 @@ class LocalSaveSlotRepository(context: Context) : SaveDataSource {
                     monstersSlain = obj.optLong("monstersSlain", 0L),
                     gender = obj.optString("gender", "Male"),
                     race = obj.optString("race", "Human"),
-                    hairStyle = obj.optString("hairStyle", "Flow"),
-                    hairColor = obj.optString("hairColor", "Black"),
-                    eyeColor = obj.optString("eyeColor", "Green"),
+                    hairStyle = obj.optString("hairStyle", "Flowing"),
+                    hairColor = obj.optString("hairColor", "Raven Black"),
+                    eyeColor = obj.optString("eyeColor", "Emerald Green"),
                     faceFeature = obj.optString("faceFeature", "None"),
-                    outfitStyle = obj.optString("outfitStyle", "Jerkin")
+                    outfitStyle = obj.optString("outfitStyle", "Adventurer Tunic")
                 )
             }
             result
@@ -167,6 +168,7 @@ class LocalSaveSlotRepository(context: Context) : SaveDataSource {
                 put("elixirs", slot.elixirs)
                 put("weaponId", slot.weaponId)
                 put("armorId", slot.armorId)
+                put("accessoryId", slot.accessoryId)
                 put("ownedGear", JSONArray(slot.ownedGear))
                 put("openedChests", JSONArray(slot.openedChests))
                 put("defeatedBosses", JSONArray(slot.defeatedBosses))

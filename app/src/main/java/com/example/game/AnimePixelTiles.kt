@@ -13,6 +13,25 @@ import java.util.concurrent.ConcurrentHashMap
 object AnimePixelTiles {
     private val cache = ConcurrentHashMap<String, ImageBitmap>()
 
+    fun prewarmZoneTiles(mapDef: MapDefinition) {
+        for (ty in 0 until mapDef.height) {
+            for (tx in 0 until mapDef.width) {
+                val tile = mapDef.tileAt(tx, ty)
+                groundTile(
+                    tile = tile,
+                    zone = mapDef.zone,
+                    tx = tx,
+                    ty = ty,
+                    animTick = 0,
+                    leftIsSame = mapDef.tileAt(tx - 1, ty) == tile,
+                    rightIsSame = mapDef.tileAt(tx + 1, ty) == tile,
+                    topIsSame = mapDef.tileAt(tx, ty - 1) == tile,
+                    bottomIsSame = mapDef.tileAt(tx, ty + 1) == tile
+                )
+            }
+        }
+    }
+
     private const val OUT = 0xFF2D1D14.toInt()       // Warm dark espresso-umber outline
     private const val W = 0xFFFAF4E4.toInt()         // Warm sunlit cream highlight
 
@@ -51,7 +70,7 @@ object AnimePixelTiles {
             (if (bottomIsSame) 8 else 0)
         val frame = when (tile) {
             TileType.WATER, TileType.BRIDGE, TileType.TALL_GRASS, TileType.RUNE_TILE,
-            TileType.FOUNTAIN, TileType.CAMPFIRE, TileType.PORTAL -> animTick % 3
+            TileType.FOUNTAIN, TileType.CAMPFIRE, TileType.PORTAL, TileType.HEARTH -> animTick % 3
             else -> 0
         }
         val key = "SON64_${tile.name}_${zone.name}_${mask}_${hash % 4}_$frame"
@@ -88,6 +107,17 @@ object AnimePixelTiles {
                     }
                     drawPortalMedallion(g, frame)
                 }
+                TileType.WOOD_FLOOR -> drawInteriorWoodFloor(g, zone, hash)
+                TileType.CARPET -> {
+                    drawInteriorWoodFloor(g, zone, hash)
+                    drawInteriorCarpet(g, zone, leftIsSame, rightIsSame, topIsSame, bottomIsSame)
+                }
+                TileType.INTERIOR_WALL -> drawInteriorWall(g, zone, leftIsSame, rightIsSame)
+                TileType.BED -> { drawInteriorWoodFloor(g, zone, hash); drawCozyBed(g) }
+                TileType.ANVIL_COUNTER -> { drawInteriorWoodFloor(g, zone, hash); drawAnvilOrCounter(g, zone) }
+                TileType.BOOKSHELF -> { drawInteriorWoodFloor(g, zone, hash); drawBookshelf(g) }
+                TileType.HEARTH -> { drawInteriorWoodFloor(g, zone, hash); drawStoneHearth(g, zone, frame) }
+                TileType.DOOR_MAT -> { drawInteriorWoodFloor(g, zone, hash); drawDoorMat(g, frame) }
             }
             if (tile == TileType.SIGNPOST) drawWoodenSign(g)
             if (tile == TileType.CAMPFIRE) drawCampfire(g, frame)
@@ -550,5 +580,171 @@ object AnimePixelTiles {
             }
             g.build()
         }
+    }
+
+    private fun drawInteriorWoodFloor(g: PixelGrid, zone: MapZone, hash: Int) {
+        if (zone == MapZone.BLACKSMITH_INTERIOR) {
+            drawOrganicFlagstones(g, hash, true, true, true, true)
+            return
+        }
+        val plankHi = 0xFFC58C58.toInt()
+        val plankMid = 0xFFAE7342.toInt()
+        val plankLow = 0xFF8C582F.toInt()
+        val seam = 0xFF56341B.toInt()
+        g.fillRect(0, 0, 64, 64, plankMid)
+        for (py in 0 until 64 step 16) {
+            val shade = if (((py / 16) + hash) % 2 == 0) plankHi else plankMid
+            g.fillRect(0, py, 64, 15, shade)
+            g.hLine(0, 63, py + 1, plankHi)
+            g.hLine(0, 63, py + 15, seam)
+            val joinX = if ((py / 16) % 2 == 0) 28 else 48
+            g.vLine(joinX, py, py + 14, seam)
+            g.fillRect(joinX - 4, py + 4, 2, 2, plankLow)
+            g.fillRect(joinX + 3, py + 10, 2, 2, plankLow)
+        }
+    }
+
+    private fun drawInteriorCarpet(
+        g: PixelGrid,
+        zone: MapZone,
+        leftSame: Boolean,
+        rightSame: Boolean,
+        topSame: Boolean,
+        bottomSame: Boolean
+    ) {
+        val main = when (zone) {
+            MapZone.INN_INTERIOR -> 0xFFB91C1C.toInt()
+            MapZone.BLACKSMITH_INTERIOR -> 0xFF78350F.toInt()
+            else -> 0xFF1D6F5A.toInt()
+        }
+        val inner = when (zone) {
+            MapZone.INN_INTERIOR -> 0xFFDC2626.toInt()
+            MapZone.BLACKSMITH_INTERIOR -> 0xFFB45309.toInt()
+            else -> 0xFF2B8A72.toInt()
+        }
+        val trim = 0xFFF5B942.toInt()
+        val x0 = if (leftSame) 0 else 6
+        val x1 = if (rightSame) 64 else 58
+        val y0 = if (topSame) 0 else 6
+        val y1 = if (bottomSame) 64 else 58
+        g.fillRect(x0, y0, x1 - x0, y1 - y0, main)
+        g.fillRect(x0 + 4, y0 + 4, (x1 - x0 - 8).coerceAtLeast(1), (y1 - y0 - 8).coerceAtLeast(1), inner)
+        if (!leftSame) g.fillRect(x0, y0, 3, y1 - y0, trim)
+        if (!rightSame) g.fillRect(x1 - 3, y0, 3, y1 - y0, trim)
+        if (!topSame) g.fillRect(x0, y0, x1 - x0, 3, trim)
+        if (!bottomSame) g.fillRect(x0, y1 - 3, x1 - x0, 3, trim)
+    }
+
+    private fun drawInteriorWall(g: PixelGrid, zone: MapZone, leftSame: Boolean, rightSame: Boolean) {
+        val trim = 0xFF4B2D1A.toInt()
+        val beam = 0xFF7A4B2A.toInt()
+        if (zone == MapZone.BLACKSMITH_INTERIOR) {
+            g.fillRect(0, 0, 64, 64, STONE_LOW)
+            g.fillRect(0, 0, 64, 16, 0xFF343A46.toInt())
+            for (row in 16 until 56 step 12) {
+                g.hLine(0, 63, row, OUT)
+                val off = if (((row - 16) / 12) % 2 == 0) 0 else 16
+                for (bx in off until 64 step 32) {
+                    g.fillRect(bx + 2, row + 2, 28, 9, STONE_MID)
+                    g.hLine(bx + 2, bx + 28, row + 2, STONE_HI)
+                }
+            }
+            g.fillRect(0, 56, 64, 8, trim)
+            return
+        }
+        val plaster = if (zone == MapZone.INN_INTERIOR) 0xFFF3DEC0.toInt() else 0xFFE9D8B8.toInt()
+        g.fillRect(0, 0, 64, 12, beam)
+        g.hLine(0, 63, 12, OUT)
+        g.fillRect(0, 13, 64, 38, plaster)
+        g.fillRect(0, 51, 64, 13, trim)
+        g.hLine(0, 63, 51, beam)
+        if (!leftSame) g.fillRect(0, 13, 6, 51, beam)
+        if (!rightSame) g.fillRect(58, 13, 6, 51, beam)
+        // Warm lantern wall sconce every alternate wall
+        if (leftSame && rightSame) {
+            g.fillRect(22, 20, 20, 18, trim)
+            g.fillRect(25, 23, 14, 12, 0xFF7DD3FC.toInt())
+            g.hLine(25, 38, 29, trim)
+            g.vLine(32, 23, 34, trim)
+        }
+    }
+
+    private fun drawCozyBed(g: PixelGrid) {
+        val frame = 0xFF5D371F.toInt()
+        val frameHi = 0xFF9C663F.toInt()
+        val sheet = 0xFFF8FAFC.toInt()
+        val quilt = 0xFF2B6CB0.toInt()
+        val quiltTrim = 0xFF60A5FA.toInt()
+        g.fillRect(10, 6, 44, 52, OUT)
+        g.fillRect(12, 8, 40, 10, frame)
+        g.hLine(13, 50, 9, frameHi)
+        g.fillRect(13, 18, 38, 36, sheet)
+        // Plump pillow
+        g.fillRect(18, 14, 28, 10, W)
+        g.hLine(18, 45, 24, 0xFFCBD5E1.toInt())
+        // Quilt blanket
+        g.fillRect(13, 28, 38, 24, quilt)
+        g.hLine(13, 50, 28, quiltTrim)
+        g.hLine(13, 50, 29, quiltTrim)
+        g.fillRect(12, 52, 40, 5, frame)
+    }
+
+    private fun drawAnvilOrCounter(g: PixelGrid, zone: MapZone) {
+        if (zone == MapZone.BLACKSMITH_INTERIOR) {
+            // Heavy steel anvil on oak stump
+            g.fillRect(18, 36, 28, 22, 0xFF5A3318.toInt())
+            g.fillRect(22, 38, 20, 18, 0xFF8B4513.toInt())
+            g.fillRect(10, 20, 44, 10, 0xFF475569.toInt())
+            g.fillRect(16, 16, 32, 6, 0xFF94A3B8.toInt())
+            g.fillRect(22, 28, 20, 10, 0xFF334155.toInt())
+            g.hLine(14, 48, 16, W)
+            g.applyOutline(OUT)
+        } else {
+            // Warm wooden oak counter / table with lantern mug
+            g.fillRect(4, 14, 56, 36, OUT)
+            g.fillRect(6, 16, 52, 16, 0xFFC58C58.toInt())
+            g.hLine(6, 57, 17, 0xFFE3B97D.toInt())
+            g.fillRect(6, 32, 52, 16, 0xFF6B3E26.toInt())
+            g.fillRect(18, 19, 8, 8, 0xFFFDE047.toInt())
+            g.fillRect(38, 20, 10, 7, 0xFFE2E8F0.toInt())
+        }
+    }
+
+    private fun drawBookshelf(g: PixelGrid) {
+        val wood = 0xFF6B3E26.toInt()
+        val woodDark = 0xFF3E2213.toInt()
+        g.fillRect(6, 4, 52, 54, OUT)
+        g.fillRect(8, 6, 48, 50, wood)
+        g.fillRect(12, 12, 40, 14, woodDark)
+        g.fillRect(12, 32, 40, 14, woodDark)
+        val bookColors = listOf(0xFFDC2626.toInt(), 0xFF2563EB.toInt(), 0xFF16A34A.toInt(), 0xFFF59E0B.toInt(), 0xFF9333EA.toInt())
+        for (bx in 13 until 48 step 6) {
+            g.fillRect(bx, 13, 5, 13, bookColors[(bx / 6) % bookColors.size])
+            g.fillRect(bx, 33, 5, 13, bookColors[(bx / 6 + 2) % bookColors.size])
+        }
+    }
+
+    private fun drawStoneHearth(g: PixelGrid, zone: MapZone, frame: Int) {
+        g.fillRect(6, 4, 52, 52, OUT)
+        g.fillRect(8, 6, 48, 48, STONE_MID)
+        g.hLine(8, 55, 6, STONE_HI)
+        g.fillRect(16, 22, 32, 28, 0xFF1A1614.toInt())
+        val flameH = 12 + frame * 3
+        val outerFlame = if (zone == MapZone.BLACKSMITH_INTERIOR) 0xFFEF4444.toInt() else 0xFFF97316.toInt()
+        g.fillEllipse(32f, (44 - flameH / 2).toFloat(), 11f, (flameH * 0.65f), outerFlame)
+        g.fillEllipse(32f, (45 - flameH / 3).toFloat(), 6f, (flameH * 0.42f), 0xFFFDE047.toInt())
+        g.fillRect(30, 36 - flameH / 2, 4, 4, W)
+    }
+
+    private fun drawDoorMat(g: PixelGrid, frame: Int) {
+        g.fillRect(10, 16, 44, 34, OUT)
+        g.fillRect(12, 18, 40, 30, 0xFFD97706.toInt())
+        g.fillRect(16, 22, 32, 22, 0xFFF59E0B.toInt())
+        // Subtle sunlit arrow pointing south toward exit
+        val arrowCol = if (frame == 1) W else 0xFFFEF08A.toInt()
+        g.fillRect(30, 26, 4, 10, arrowCol)
+        g.hLine(26, 37, 34, arrowCol)
+        g.hLine(28, 35, 36, arrowCol)
+        g.hLine(30, 33, 38, arrowCol)
     }
 }

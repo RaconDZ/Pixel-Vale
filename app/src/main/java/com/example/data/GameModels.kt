@@ -15,8 +15,11 @@ enum class Direction {
     }
 }
 
-enum class MapZone(val id: String, val displayName: String, val isDangerZone: Boolean) {
+enum class MapZone(val id: String, val displayName: String, val isDangerZone: Boolean, val isInterior: Boolean = false) {
+    HERO_COTTAGE("hero_cottage", "Hero's Cottage", false, isInterior = true),
     OAKHAVEN_VILLAGE("oakhaven_village", "Oakhaven Village", false),
+    BLACKSMITH_INTERIOR("blacksmith_interior", "Ember Forge", false, isInterior = true),
+    INN_INTERIOR("inn_interior", "Starlight Inn", false, isInterior = true),
     WHISPERING_WOODS("whispering_woods", "Whispering Woods", true),
     OBSIDIAN_CRYPT("obsidian_crypt", "Obsidian Crypt", true);
 
@@ -33,6 +36,8 @@ enum class HeroClass(
     val roleTag: String,
     val summary: String,
     val starterWeaponId: String,
+    val starterArmorId: String,
+    val starterAccessoryId: String,
     val starterHp: Long,
     val starterMp: Long,
     val starterAtk: Long,
@@ -45,7 +50,9 @@ enum class HeroClass(
         tier3Name = "Celestial Blademaster",
         roleTag = "Swords & Holy Aegis",
         summary = "High HP & armored swordplay; evolves to channel radiant light slashes.",
-        starterWeaponId = "wooden_sword",
+        starterWeaponId = "vanguard_oaken_blade",
+        starterArmorId = "vanguard_brigandine",
+        starterAccessoryId = "vanguard_iron_buckler",
         starterHp = 74L,
         starterMp = 20L,
         starterAtk = 14L,
@@ -59,6 +66,8 @@ enum class HeroClass(
         roleTag = "Elemental & Star Magic",
         summary = "Massive MP & devastating elemental spells; evolves into celestial meteor magic.",
         starterWeaponId = "apprentice_wand",
+        starterArmorId = "weaver_linen_robe",
+        starterAccessoryId = "weaver_mana_prism",
         starterHp = 54L,
         starterMp = 40L,
         starterAtk = 13L,
@@ -72,6 +81,8 @@ enum class HeroClass(
         roleTag = "Swords & Magic Hybrid",
         summary = "Agile enchanted swordsmanship & fire/arcane arts; balanced growth.",
         starterWeaponId = "wooden_sword",
+        starterArmorId = "traveler_tunic",
+        starterAccessoryId = "spellblade_ember_charm",
         starterHp = 64L,
         starterMp = 30L,
         starterAtk = 13L,
@@ -144,6 +155,7 @@ data class SaveSlot(
     val elixirs: Long = 0L,
     val weaponId: String = "wooden_sword",
     val armorId: String = "traveler_tunic",
+    val accessoryId: String = "",
     val ownedGear: List<String> = listOf("wooden_sword", "traveler_tunic"),
     val openedChests: List<String> = emptyList(),
     val defeatedBosses: List<String> = emptyList(),
@@ -153,11 +165,11 @@ data class SaveSlot(
     val monstersSlain: Long = 0L,
     val gender: String = "Male",
     val race: String = "Human",
-    val hairStyle: String = "Flow",
-    val hairColor: String = "Black",
-    val eyeColor: String = "Green",
+    val hairStyle: String = "Flowing",
+    val hairColor: String = "Raven Black",
+    val eyeColor: String = "Emerald Green",
     val faceFeature: String = "None",
-    val outfitStyle: String = "Jerkin",
+    val outfitStyle: String = "Adventurer Tunic",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -178,9 +190,20 @@ data class SaveSlot(
         return totalXp >= req
     }
 
-    fun totalAtk(): Int = atk.toInt() + GameCatalog.weaponById(weaponId).bonusAtk
-    fun totalDef(): Int = def.toInt() + GameCatalog.armorById(armorId).bonusDef
-    fun totalSpd(): Int = spd.toInt() + GameCatalog.armorById(armorId).bonusSpd
+    fun effectiveAccessoryId(): String =
+        accessoryId.ifBlank { heroClassEnum().starterAccessoryId }
+
+    fun equippedGearList(): List<GearItem> = listOf(
+        GameCatalog.weaponById(weaponId),
+        GameCatalog.armorById(armorId),
+        GameCatalog.accessoryById(effectiveAccessoryId(), heroClassEnum())
+    )
+
+    fun totalAtk(): Int = atk.toInt() + equippedGearList().sumOf { it.bonusAtk }
+    fun totalDef(): Int = def.toInt() + equippedGearList().sumOf { it.bonusDef }
+    fun totalSpd(): Int = spd.toInt() + equippedGearList().sumOf { it.bonusSpd }
+    fun effectiveMaxHp(): Int = maxHp.toInt() + equippedGearList().sumOf { it.bonusHp }
+    fun effectiveMaxMp(): Int = maxMp.toInt() + equippedGearList().sumOf { it.bonusMp }
 
     fun availableSkills(): List<HeroSkill> {
         val cls = heroClassEnum()
@@ -192,7 +215,11 @@ data class SaveSlot(
     }
 }
 
-enum class GearSlot { WEAPON, ARMOR }
+enum class GearSlot(val label: String) {
+    WEAPON("Weapon"),
+    ARMOR("Armor"),
+    ACCESSORY("Relic")
+}
 
 enum class WeaponStyle { SWORD, MAGIC }
 
@@ -200,13 +227,19 @@ data class GearItem(
     val id: String,
     val name: String,
     val slot: GearSlot,
+    val allowedClasses: Set<HeroClass> = HeroClass.entries.toSet(),
     val weaponStyle: WeaponStyle = WeaponStyle.SWORD,
     val bonusAtk: Int = 0,
     val bonusDef: Int = 0,
     val bonusSpd: Int = 0,
+    val bonusHp: Int = 0,
+    val bonusMp: Int = 0,
     val price: Int = 0,
+    val perkSummary: String = "",
     val description: String = ""
-)
+) {
+    fun isCompatibleWith(heroClass: HeroClass): Boolean = heroClass in allowedClasses
+}
 
 enum class ElementType { PHYSICAL, FIRE, ARCANE, HOLY }
 
@@ -250,22 +283,63 @@ data class EnemyTemplate(
 
 object GameCatalog {
     val weapons = listOf(
-        GearItem("wooden_sword", "Oak Training Blade", GearSlot.WEAPON, WeaponStyle.SWORD, bonusAtk = 3, price = 0, description = "Balanced wooden sword for aspiring knights."),
-        GearItem("apprentice_wand", "Starlight Wand", GearSlot.WEAPON, WeaponStyle.MAGIC, bonusAtk = 4, price = 0, description = "Crystal-tipped rod channeling pure mana."),
-        GearItem("iron_blade", "Azure Katana", GearSlot.WEAPON, WeaponStyle.SWORD, bonusAtk = 8, price = 85, description = "Sleek tempered blade infused with windsteel."),
-        GearItem("sapphire_staff", "Sapphire Spellstaff", GearSlot.WEAPON, WeaponStyle.MAGIC, bonusAtk = 9, price = 90, description = "Amplifies elemental and arcane spells."),
-        GearItem("runic_broadsword", "Runic Valkyrie Blade", GearSlot.WEAPON, WeaponStyle.SWORD, bonusAtk = 15, price = 210, description = "Etched with azure runes to cleave armor."),
-        GearItem("astral_grimoire", "Astral Grimoire", GearSlot.WEAPON, WeaponStyle.MAGIC, bonusAtk = 16, price = 220, description = "Ancient tome crackling with starlight runes."),
-        GearItem("sunfire_greatsword", "Sunfire Excalibur", GearSlot.WEAPON, WeaponStyle.SWORD, bonusAtk = 26, price = 420, description = "Radiant anime relic blade forged against wyrms."),
-        GearItem("seraphic_rod", "Seraphic Celestial Rod", GearSlot.WEAPON, WeaponStyle.MAGIC, bonusAtk = 27, price = 430, description = "Divine scepter radiating golden starfire.")
+        // Blade Vanguard Exclusive Swords
+        GearItem("vanguard_oaken_blade", "Oak Squire Sword", GearSlot.WEAPON, setOf(HeroClass.BLADE_VANGUARD), WeaponStyle.SWORD, bonusAtk = 4, bonusHp = 4, price = 0, description = "Sturdy broadblade balanced for Paladin guards."),
+        GearItem("vanguard_sky_claymore", "Sky Citadel Claymore", GearSlot.WEAPON, setOf(HeroClass.BLADE_VANGUARD), WeaponStyle.SWORD, bonusAtk = 9, bonusHp = 12, price = 90, perkSummary = "+12 Max HP", description = "Heavy knight claymore forged by Oakhaven's smithy."),
+        GearItem("vanguard_paladin_brand", "Radiant Paladin Brand", GearSlot.WEAPON, setOf(HeroClass.BLADE_VANGUARD), WeaponStyle.SWORD, bonusAtk = 17, bonusHp = 22, price = 215, perkSummary = "+22 Max HP", description = "Holy greatsword gleaming with sunlit dawn runes."),
+        GearItem("sunfire_greatsword", "Sunfire Excalibur", GearSlot.WEAPON, setOf(HeroClass.BLADE_VANGUARD), WeaponStyle.SWORD, bonusAtk = 27, bonusHp = 35, price = 420, perkSummary = "+35 Max HP", description = "Radiant anime relic blade forged against wyrms."),
+
+        // Arcane Weaver Exclusive Staves & Tomes
+        GearItem("apprentice_wand", "Starlight Wand", GearSlot.WEAPON, setOf(HeroClass.ARCANE_WEAVER), WeaponStyle.MAGIC, bonusAtk = 4, bonusMp = 6, price = 0, description = "Crystal-tipped rod channeling pure mana."),
+        GearItem("sapphire_staff", "Sapphire Spellstaff", GearSlot.WEAPON, setOf(HeroClass.ARCANE_WEAVER), WeaponStyle.MAGIC, bonusAtk = 10, bonusMp = 14, price = 90, perkSummary = "+14 Max MP", description = "Amplifies elemental and arcane spells."),
+        GearItem("astral_grimoire", "Astral Grimoire", GearSlot.WEAPON, setOf(HeroClass.ARCANE_WEAVER), WeaponStyle.MAGIC, bonusAtk = 17, bonusMp = 24, price = 220, perkSummary = "+24 Max MP", description = "Ancient tome crackling with starlight runes."),
+        GearItem("seraphic_rod", "Seraphic Celestial Rod", GearSlot.WEAPON, setOf(HeroClass.ARCANE_WEAVER), WeaponStyle.MAGIC, bonusAtk = 28, bonusMp = 36, price = 430, perkSummary = "+36 Max MP", description = "Divine scepter radiating golden starfire."),
+
+        // Spellblade Exclusive Agile Runic Blades
+        GearItem("wooden_sword", "Oak Training Blade", GearSlot.WEAPON, setOf(HeroClass.SPELLBLADE), WeaponStyle.SWORD, bonusAtk = 3, bonusSpd = 1, price = 0, description = "Nimble childhood wooden sword tuned for quick combos."),
+        GearItem("iron_blade", "Azure Wind Katana", GearSlot.WEAPON, setOf(HeroClass.SPELLBLADE), WeaponStyle.SWORD, bonusAtk = 9, bonusSpd = 3, price = 85, perkSummary = "+3 SPD", description = "Sleek tempered blade infused with windsteel."),
+        GearItem("runic_broadsword", "Runic Valkyrie Blade", GearSlot.WEAPON, setOf(HeroClass.SPELLBLADE), WeaponStyle.SWORD, bonusAtk = 16, bonusSpd = 4, bonusMp = 10, price = 215, perkSummary = "+4 SPD • +10 MP", description = "Etched with dual flame-and-frost runes."),
+        GearItem("spellblade_eclipse_saber", "Eclipse Sovereign Saber", GearSlot.WEAPON, setOf(HeroClass.SPELLBLADE), WeaponStyle.SWORD, bonusAtk = 26, bonusSpd = 6, bonusMp = 18, price = 425, perkSummary = "+6 SPD • +18 MP", description = "Twin-edged astral katana weaving steel and starfire.")
     )
 
     val armors = listOf(
-        GearItem("traveler_tunic", "Traveler Cloak", GearSlot.ARMOR, bonusDef = 2, bonusSpd = 1, price = 0, description = "Flowing azure cloak worn by Vale wanderers."),
-        GearItem("leather_jerkin", "Gale Brigandine", GearSlot.ARMOR, bonusDef = 6, bonusSpd = 2, price = 80, description = "Light cel-steel plates keeping speed sharp."),
-        GearItem("knight_mail", "Citadel Warden Coat", GearSlot.ARMOR, bonusDef = 13, bonusSpd = 1, price = 200, description = "Ornate coat worn by Sky Citadel knights."),
-        GearItem("dragonplate", "Astral Seraph Vestments", GearSlot.ARMOR, bonusDef = 22, bonusSpd = 3, price = 400, description = "Star-woven armor blessed against dragonfire.")
+        // Blade Vanguard Heavy Plate
+        GearItem("vanguard_brigandine", "Vanguard Brigandine", GearSlot.ARMOR, setOf(HeroClass.BLADE_VANGUARD), bonusDef = 3, bonusHp = 8, price = 0, description = "Reinforced leather-and-iron chestplate."),
+        GearItem("vanguard_iron_cuirass", "Aegis Iron Cuirass", GearSlot.ARMOR, setOf(HeroClass.BLADE_VANGUARD), bonusDef = 7, bonusHp = 18, price = 85, perkSummary = "+18 Max HP", description = "Tempered forge cuirass built to weather heavy blows."),
+        GearItem("knight_mail", "Citadel Warden Plate", GearSlot.ARMOR, setOf(HeroClass.BLADE_VANGUARD), bonusDef = 14, bonusSpd = 1, bonusHp = 28, price = 210, perkSummary = "+28 Max HP", description = "Ornate heavy plate worn by Sky Citadel knights."),
+        GearItem("vanguard_celestial_aegis", "Celestial Aegis Plate", GearSlot.ARMOR, setOf(HeroClass.BLADE_VANGUARD), bonusDef = 24, bonusSpd = 3, bonusHp = 45, price = 415, perkSummary = "+45 Max HP", description = "Dawn-blessed dragonplate forged for champions."),
+
+        // Arcane Weaver Starlit Vestments
+        GearItem("weaver_linen_robe", "Starweave Mantle", GearSlot.ARMOR, setOf(HeroClass.ARCANE_WEAVER), bonusDef = 2, bonusSpd = 2, bonusMp = 8, price = 0, description = "Light woven mantle threaded with mana silk."),
+        GearItem("weaver_azure_vestment", "Sapphire Mystic Robe", GearSlot.ARMOR, setOf(HeroClass.ARCANE_WEAVER), bonusDef = 5, bonusSpd = 3, bonusMp = 16, price = 85, perkSummary = "+16 Max MP", description = "Arcane robe shimmering with protective wards."),
+        GearItem("weaver_chrono_coat", "Chrono Archmage Coat", GearSlot.ARMOR, setOf(HeroClass.ARCANE_WEAVER), bonusDef = 10, bonusSpd = 4, bonusMp = 26, price = 205, perkSummary = "+26 Max MP", description = "Astral coat accelerating chant speed and focus."),
+        GearItem("dragonplate", "Astral Seraph Vestments", GearSlot.ARMOR, setOf(HeroClass.ARCANE_WEAVER), bonusDef = 17, bonusSpd = 6, bonusMp = 40, price = 410, perkSummary = "+40 Max MP", description = "Star-woven vestments blessed against dragonfire."),
+
+        // Spellblade Agile Battlemage Coats
+        GearItem("traveler_tunic", "Traveler Cloak", GearSlot.ARMOR, setOf(HeroClass.SPELLBLADE), bonusDef = 2, bonusSpd = 2, price = 0, description = "Flowing azure cloak worn since childhood travels."),
+        GearItem("leather_jerkin", "Gale Duelist Jerkin", GearSlot.ARMOR, setOf(HeroClass.SPELLBLADE), bonusDef = 6, bonusSpd = 4, price = 80, perkSummary = "+4 SPD", description = "Light cel-steel plates keeping footwork razor sharp."),
+        GearItem("spellblade_runic_coat", "Valkyrie Storm Coat", GearSlot.ARMOR, setOf(HeroClass.SPELLBLADE), bonusDef = 12, bonusSpd = 5, bonusMp = 14, price = 205, perkSummary = "+5 SPD • +14 MP", description = "Enchanted trench-coat etched with runic threads."),
+        GearItem("spellblade_eclipse_garb", "Eclipse Sovereign Garb", GearSlot.ARMOR, setOf(HeroClass.SPELLBLADE), bonusDef = 20, bonusSpd = 8, bonusMp = 22, price = 415, perkSummary = "+8 SPD • +22 MP", description = "Regal battle-cloak channeling void and flame.")
     )
+
+    val accessories = listOf(
+        // Blade Vanguard Relic Accessories
+        GearItem("vanguard_iron_buckler", "Squire Valor Crest", GearSlot.ACCESSORY, setOf(HeroClass.BLADE_VANGUARD), bonusDef = 2, bonusHp = 8, price = 0, perkSummary = "Shield Guard +8 HP", description = "Childhood brass crest carried as a knight's vow."),
+        GearItem("vanguard_lion_signet", "Golden Lion Signet", GearSlot.ACCESSORY, setOf(HeroClass.BLADE_VANGUARD), bonusAtk = 4, bonusDef = 4, bonusHp = 16, price = 115, perkSummary = "Counter Riposte +20%", description = "Royal signet amplifying shield parries and vigor."),
+        GearItem("vanguard_dawn_emblem", "Aether Vanguard Emblem", GearSlot.ACCESSORY, setOf(HeroClass.BLADE_VANGUARD), bonusAtk = 8, bonusDef = 8, bonusHp = 28, price = 265, perkSummary = "Counter +30% • Guard Ward", description = "Radiant Aether crest reducing heavy enemy blasts."),
+
+        // Arcane Weaver Relic Accessories
+        GearItem("weaver_mana_prism", "Quartz Mana Prism", GearSlot.ACCESSORY, setOf(HeroClass.ARCANE_WEAVER), bonusAtk = 1, bonusMp = 10, price = 0, perkSummary = "Mana Focus +10 MP", description = "Clear crystal keepsake glowing beside your cottage hearth."),
+        GearItem("weaver_moonstone_ring", "Moonstone Spell Ring", GearSlot.ACCESSORY, setOf(HeroClass.ARCANE_WEAVER), bonusAtk = 5, bonusSpd = 2, bonusMp = 18, price = 115, perkSummary = "Spell Power +12%", description = "Resonates with elemental surges to boost magic skills."),
+        GearItem("weaver_star_astrolabe", "Celestial Astrolabe", GearSlot.ACCESSORY, setOf(HeroClass.ARCANE_WEAVER), bonusAtk = 10, bonusSpd = 4, bonusMp = 30, price = 270, perkSummary = "Spell Power +20%", description = "Master relic aligning starlight mana with every cast."),
+
+        // Spellblade Relic Accessories
+        GearItem("spellblade_ember_charm", "Ember Spark Charm", GearSlot.ACCESSORY, setOf(HeroClass.SPELLBLADE), bonusAtk = 2, bonusSpd = 2, price = 0, perkSummary = "Quick Step +2 SPD", description = "Warm amber talisman worn since childhood."),
+        GearItem("spellblade_twin_band", "Twin-Rune Band", GearSlot.ACCESSORY, setOf(HeroClass.SPELLBLADE), bonusAtk = 4, bonusSpd = 4, bonusMp = 8, price = 115, perkSummary = "Crit Chance +12%", description = "Dual crimson-cyan ring sharpening strike precision."),
+        GearItem("spellblade_eclipse_crest", "Eclipse Horizon Crest", GearSlot.ACCESSORY, setOf(HeroClass.SPELLBLADE), bonusAtk = 9, bonusSpd = 6, bonusMp = 16, price = 265, perkSummary = "Crit +18% & +10% Skill", description = "Legendary dual-blade talisman uniting steel and arcane.")
+    )
+
+    val allGear: List<GearItem> get() = weapons + armors + accessories
 
     val skills = listOf(
         HeroSkill(
@@ -485,34 +559,46 @@ object GameCatalog {
         heroClass: HeroClass,
         gender: String = "Male",
         race: String = "Human",
-        hairStyle: String = "Flow",
-        hairColor: String = "Black",
-        eyeColor: String = "Green",
+        hairStyle: String = "Flowing",
+        hairColor: String = "Raven Black",
+        eyeColor: String = "Emerald Green",
         faceFeature: String = "None",
-        outfitStyle: String = "Jerkin"
+        outfitStyle: String = "Adventurer Tunic"
     ): SaveSlot {
-        val raceHpBonus = when (race) { "Dwarf" -> 6L; "Orc" -> 2L; else -> 0L }
-        val raceMpBonus = when (race) { "Elf" -> 4L; else -> 0L }
-        val raceAtkBonus = when (race) { "Orc", "Demon" -> 3L; else -> 0L }
-        val raceDefBonus = when (race) { "Dwarf" -> 2L; else -> 0L }
-        val raceSpdBonus = when (race) { "Elf", "Demon" -> 2L; else -> 0L }
+        val raceHpBonus = when (race) { "Dwarf" -> 20L; "Orc" -> 15L; else -> 0L }
+        val raceMpBonus = when (race) { "Elf" -> 8L; else -> 0L }
+        val raceAtkBonus = when (race) { "Orc" -> 5L; "Demon" -> 6L; else -> 0L }
+        val raceDefBonus = when (race) { "Dwarf" -> 4L; else -> 0L }
+        val raceSpdBonus = when (race) { "Elf" -> 4L; "Demon" -> 3L; else -> 0L }
 
-        return SaveSlot(
+        val starterGear = listOf(
+            heroClass.starterWeaponId,
+            heroClass.starterArmorId,
+            heroClass.starterAccessoryId
+        )
+        val initialMaxHp = heroClass.starterHp + raceHpBonus
+        val initialMaxMp = heroClass.starterMp + raceMpBonus
+        val initialSlot = SaveSlot(
             id = slotId,
             userId = userId,
             heroName = heroName,
             heroClass = heroClass.name,
             classTier = 1L,
-            hp = heroClass.starterHp + raceHpBonus,
-            maxHp = heroClass.starterHp + raceHpBonus,
-            mp = heroClass.starterMp + raceMpBonus,
-            maxMp = heroClass.starterMp + raceMpBonus,
+            mapId = MapZone.HERO_COTTAGE.id,
+            posX = 5L,
+            posY = 5L,
+            facing = Direction.DOWN.name,
+            hp = initialMaxHp,
+            maxHp = initialMaxHp,
+            mp = initialMaxMp,
+            maxMp = initialMaxMp,
             atk = heroClass.starterAtk + raceAtkBonus,
             def = heroClass.starterDef + raceDefBonus,
             spd = heroClass.starterSpd + raceSpdBonus,
             weaponId = heroClass.starterWeaponId,
-            armorId = "traveler_tunic",
-            ownedGear = listOf(heroClass.starterWeaponId, "traveler_tunic"),
+            armorId = heroClass.starterArmorId,
+            accessoryId = heroClass.starterAccessoryId,
+            ownedGear = starterGear,
             gender = gender,
             race = race,
             hairStyle = hairStyle,
@@ -520,6 +606,10 @@ object GameCatalog {
             eyeColor = eyeColor,
             faceFeature = faceFeature,
             outfitStyle = outfitStyle
+        )
+        return initialSlot.copy(
+            hp = initialSlot.effectiveMaxHp().toLong(),
+            mp = initialSlot.effectiveMaxMp().toLong()
         )
     }
 
@@ -539,14 +629,30 @@ object GameCatalog {
         }
     }
 
+    fun gearById(id: String): GearItem =
+        allGear.firstOrNull { it.id == id } ?: weapons.first()
+
     fun weaponById(id: String): GearItem =
         weapons.firstOrNull { it.id == id } ?: weapons.first()
 
     fun armorById(id: String): GearItem =
         armors.firstOrNull { it.id == id } ?: armors.first()
 
+    fun accessoryById(id: String, fallbackClass: HeroClass = HeroClass.SPELLBLADE): GearItem =
+        accessories.firstOrNull { it.id == id }
+            ?: accessories.firstOrNull { it.id == fallbackClass.starterAccessoryId }
+            ?: accessories.first()
+
+    fun classTierRewardGear(heroClass: HeroClass, tier: Int): GearItem {
+        return when (heroClass) {
+            HeroClass.BLADE_VANGUARD -> if (tier <= 1) gearById("vanguard_iron_cuirass") else gearById("vanguard_paladin_brand")
+            HeroClass.ARCANE_WEAVER -> if (tier <= 1) gearById("weaver_azure_vestment") else gearById("astral_grimoire")
+            HeroClass.SPELLBLADE -> if (tier <= 1) gearById("leather_jerkin") else gearById("runic_broadsword")
+        }
+    }
+
     fun questObjective(questStage: Int): String = when (questStage) {
-        0 -> "Speak with Elder Rowan in Oakhaven Village."
+        0 -> "Leave your cottage & speak with Elder Rowan in Oakhaven."
         1 -> "Defeat the Elder Thorn Treant in Whispering Woods."
         2 -> "Enter Obsidian Sanctuary and slay Crimson Wyrm Malakor."
         else -> "Peace restored to Pixel Vale! Master your evolved class."

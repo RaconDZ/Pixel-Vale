@@ -208,12 +208,15 @@ fun AuthScreen(
             .fillMaxSize()
             .background(ObsidianBg)
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_anime_banner_1796372156976),
-            contentDescription = "Pixel Vale anime sanctuary skyline",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+        val bannerBmp = AnimeWorldArt.rememberAsyncDrawableBitmap(R.drawable.img_anime_banner_1796372156976, maxDimPx = 900)
+        if (bannerBmp != null) {
+            Image(
+                bitmap = bannerBmp,
+                contentDescription = "Pixel Vale anime sanctuary skyline",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -240,15 +243,24 @@ fun AuthScreen(
                 modifier = Modifier.widthIn(max = 460.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_anime_portrait_1796372157668),
-                    contentDescription = "Anime spellblade hero portrait",
-                    contentScale = ContentScale.Crop,
+                val authPortraitBmp = AnimeWorldArt.rememberAsyncDrawableBitmap(R.drawable.img_anime_portrait_1796372157668, maxDimPx = 320)
+                Box(
                     modifier = Modifier
                         .size(104.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .border(2.dp, SunlitGold, RoundedCornerShape(16.dp))
-                )
+                        .background(DeepSlateSurface)
+                        .border(2.dp, SunlitGold, RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (authPortraitBmp != null) {
+                        Image(
+                            bitmap = authPortraitBmp,
+                            contentDescription = "Anime spellblade hero portrait",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = "PIXEL VALE",

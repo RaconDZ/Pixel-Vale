@@ -480,12 +480,17 @@ private fun StoryPrologueIntroScreen(
             },
             label = "prologueImage"
         ) { activeSlide ->
-            Image(
-                painter = painterResource(id = activeSlide.imageRes),
-                contentDescription = stringResource(activeSlide.titleRes),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            val slideBitmap = AnimeWorldArt.rememberAsyncDrawableBitmap(activeSlide.imageRes, maxDimPx = 960)
+            if (slideBitmap != null) {
+                Image(
+                    bitmap = slideBitmap,
+                    contentDescription = stringResource(activeSlide.titleRes),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize().background(ObsidianBg))
+            }
         }
 
         Box(

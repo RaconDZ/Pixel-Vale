@@ -186,10 +186,15 @@ fun AnimeActionCutInOverlay(
                         .clip(RoundedCornerShape(12.dp))
                         .border(2.5.dp, event.themeColor, RoundedCornerShape(12.dp))
                 ) {
-                    Image(
-                        painter = painterResource(id = slot.heroClassEnum().portraitRes()),
-                        contentDescription = "${slot.heroName} action focus",
-                        contentScale = ContentScale.Crop,
+                    HeroAppearanceBustCanvas(
+                        heroClass = slot.heroClassEnum(),
+                        gender = slot.gender,
+                        race = slot.race,
+                        hairStyle = slot.hairStyle,
+                        hairColor = slot.hairColor,
+                        eyeColor = slot.eyeColor,
+                        faceFeature = slot.faceFeature,
+                        outfitStyle = slot.outfitStyle,
                         modifier = Modifier.fillMaxSize()
                     )
                     // Eye glint streak

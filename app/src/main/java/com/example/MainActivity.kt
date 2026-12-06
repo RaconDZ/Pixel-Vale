@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppContent() {
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) {
+        com.example.ui.AnimeWorldArt.prewarmStartupAssets(appContext)
+    }
+
     var introCompleted by remember { mutableStateOf(false) }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var isGuestMode by remember { mutableStateOf(false) }
@@ -172,7 +177,7 @@ fun PixelValeApp(
             ScreenMode.TITLE_SLOTS -> BgmTheme.TITLE
             ScreenMode.WORLD -> {
                 val zone = MapZone.fromId(uiState.activeSlot?.mapId ?: MapZone.OAKHAVEN_VILLAGE.id)
-                if (zone == MapZone.OAKHAVEN_VILLAGE) BgmTheme.VILLAGE else BgmTheme.EXPLORE
+                if (!zone.isDangerZone) BgmTheme.VILLAGE else BgmTheme.EXPLORE
             }
             ScreenMode.BATTLE -> BgmTheme.BATTLE
         }
