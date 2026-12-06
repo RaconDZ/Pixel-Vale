@@ -129,7 +129,7 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {}
 ) {
     val clientId = try {
-        context.getString(R.string.default_web_client_id)
+        context.resources.getIdentifier("default_web_client_id", "string", context.packageName).takeIf { it != 0 }?.let(context::getString)
     } catch (_: Exception) {
         onAuthError("Google Sign-In is not configured in this build. Use guest mode or add Firebase configuration.")
         return
