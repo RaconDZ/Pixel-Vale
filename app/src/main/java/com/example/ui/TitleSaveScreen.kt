@@ -784,11 +784,11 @@ fun CharacterCreationDialog(
             }
         },
         text = {
-            val previewSheet = AnimeWorldArt.rememberHeroSpriteSheet(selectedClass, selectedGender)
-            val previewVerticalSheet = AnimeWorldArt.rememberHeroVerticalSpriteSheet(selectedClass, selectedGender)
+            val previewSheet = AnimeWorldArt.rememberHeroSpriteSheet(selectedOutfit, selectedGender)
+            val previewVerticalSheet = AnimeWorldArt.rememberHeroVerticalSpriteSheet(selectedOutfit, selectedGender)
             var previewTimeSec by remember { mutableFloatStateOf(0f) }
             var previewPoseLock by remember { mutableIntStateOf(-1) }
-            LaunchedEffect(selectedClass, selectedGender, selectedRace, selectedHairStyle, selectedOutfit) {
+            LaunchedEffect(Unit) {
                 var lastNanos = 0L
                 while (true) {
                     withFrameNanos { frameNanos ->
@@ -1107,11 +1107,17 @@ fun CharacterCreationDialog(
                         }
 
                         2 -> {
-                            // TAB 3: CLASS & GEAR
-                            Text("STARTING CLASS", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
+                            // TAB 3: CLASS & GEAR (Weapon, stats, and skill trees only — keeps hero's custom look!)
+                            Text("STARTING CLASS (WEAPON & SKILLS)", style = MaterialTheme.typography.labelSmall, color = SunlitGold)
+                            Text(
+                                text = "Class sets your starting weapon, stats & skill tree without altering your custom hero look.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedSlateText
+                            )
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 HeroClass.entries.forEach { cls ->
                                     val isSelected = selectedClass == cls
+                                    val starterWeapon = remember(cls) { com.example.data.GameCatalog.weaponById(cls.starterWeaponId) }
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1141,7 +1147,7 @@ fun CharacterCreationDialog(
                                                 if (clsBmp != null) {
                                                     Image(
                                                         bitmap = clsBmp,
-                                                        contentDescription = "${cls.displayName} portrait",
+                                                        contentDescription = "${cls.displayName} crest",
                                                         contentScale = ContentScale.Crop,
                                                         modifier = Modifier.fillMaxSize()
                                                     )
@@ -1154,9 +1160,14 @@ fun CharacterCreationDialog(
                                                     color = if (isSelected) SunlitGold else ParchmentText
                                                 )
                                                 Text(
-                                                    text = cls.roleTag,
+                                                    text = "${cls.roleTag} • Gear: ${starterWeapon.name}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = ArcaneMp
+                                                )
+                                                Text(
+                                                    text = "HP ${cls.starterHp} • MP ${cls.starterMp} • ATK ${cls.starterAtk} • DEF ${cls.starterDef} • SPD ${cls.starterSpd}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = EmeraldHp
                                                 )
                                                 Text(
                                                     text = cls.summary,

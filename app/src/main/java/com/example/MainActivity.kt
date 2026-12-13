@@ -216,6 +216,7 @@ fun PixelValeApp(
                     encounterGraceUntilMs = uiState.encounterGraceUntilMs,
                     isSaving = uiState.isSaving,
                     statusBanner = uiState.statusBanner,
+                    zoneTransition = uiState.zoneTransition,
                     onMove = gameViewModel::moveHero,
                     onStepToTile = gameViewModel::stepToTile,
                     onInteract = gameViewModel::interactInFront,

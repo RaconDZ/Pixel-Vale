@@ -1,9 +1,15 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -80,6 +86,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.audio.RpgAudioEngine
@@ -108,8 +115,6 @@ import com.example.ui.AnimeWorldArt.drawOverworldAtmosphere
 import com.example.ui.AnimeWorldArt.drawOverworldBoss
 import com.example.ui.AnimeWorldArt.drawRoamingEnemy
 import com.example.ui.AnimeWorldArt.drawRunDustPuffs
-import com.example.ui.AnimeWorldArt.heroSpriteSheet
-import com.example.ui.AnimeWorldArt.heroVerticalSpriteSheet
 import com.example.ui.theme.ArcaneMp
 import com.example.ui.theme.ArcaneMpDark
 import com.example.ui.theme.CardSlateElevated
@@ -124,6 +129,8 @@ import com.example.ui.theme.ParchmentText
 import com.example.ui.theme.PixelBorderOuter
 import com.example.ui.theme.SunlitGold
 import com.example.viewmodel.DialogueState
+import com.example.viewmodel.TransitionPhase
+import com.example.viewmodel.ZoneTransitionState
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.floor
@@ -142,6 +149,7 @@ fun WorldScreen(
     encounterGraceUntilMs: Long,
     isSaving: Boolean,
     statusBanner: String?,
+    zoneTransition: ZoneTransitionState = ZoneTransitionState(),
     onMove: (Direction) -> Unit,
     onStepToTile: (Int, Int, Direction) -> Unit,
     onInteract: () -> Unit,
@@ -189,6 +197,7 @@ fun WorldScreen(
     val activeChapter = remember(slot) { StoryCatalog.currentChapter(slot) }
     val zoneMapBitmap = AnimeWorldArt.rememberZoneMapBitmap(zone)
     val npcChibiBmps = AnimeWorldArt.rememberNpcChibiSprites()
+    val enemySprites = AnimeWorldArt.rememberAllEnemySprites()
 
     val runInteractionSource = remember { MutableInteractionSource() }
     val isRunButtonPressed by runInteractionSource.collectIsPressedAsState()
@@ -672,9 +681,8 @@ fun WorldScreen(
                 val activeMotionMode = motionModeState
                 val activeStride = strideAccum
 
-                val heroClassEnum = slot.heroClassEnum()
-                val overworldHeroBmp = AnimeWorldArt.rememberHeroSpriteSheet(heroClassEnum, slot.gender)
-                val verticalHeroBmp = AnimeWorldArt.rememberHeroVerticalSpriteSheet(heroClassEnum, slot.gender)
+                val overworldHeroBmp = AnimeWorldArt.rememberHeroSpriteSheet(slot.outfitStyle, slot.gender)
+                val verticalHeroBmp = AnimeWorldArt.rememberHeroVerticalSpriteSheet(slot.outfitStyle, slot.gender)
 
                 val camX = (heroX + 0.5f - tilesX / 2f).coerceIn(0f, (mapDef.width - tilesX).coerceAtLeast(0f))
                 val camY = (heroY + 0.5f - tilesY / 2f).coerceIn(0f, (mapDef.height - tilesY).coerceAtLeast(0f))
@@ -760,7 +768,8 @@ fun WorldScreen(
                                 topLeft = Offset((boss.x - camX) * tilePx, (boss.y - camY) * tilePx),
                                 tilePx = tilePx,
                                 kind = boss.enemyKind,
-                                timeSec = timeSec
+                                timeSec = timeSec,
+                                enemySprites = enemySprites
                             )
                         }
                         roamingStates.forEach { enemy ->
@@ -772,7 +781,8 @@ fun WorldScreen(
                                         tilePx = tilePx,
                                         kind = enemy.spawn.enemyKind,
                                         isAlerted = enemy.isAlerted || distToHero <= 2.4f,
-                                        timeSec = timeSec
+                                        timeSec = timeSec,
+                                        enemySprites = enemySprites
                                     )
                                 }
                             }
@@ -831,10 +841,54 @@ fun WorldScreen(
             }
 
             // Cinematic Portal / Doorway Fade Curtain & Zone Nameplate Banner Overlay
-            val transState = slot.let {
-                // Read from viewModel UI state in parent or pass transition state
-                // Here we can check uiState if passed or add zoneTransition parameter to WorldScreen.
-                // Let's add zoneTransition parameter to WorldScreen or handle via local composition/parameter.
+            val curtainAlpha by animateFloatAsState(
+                targetValue = if (zoneTransition.phase == TransitionPhase.FADING_OUT) 1f else 0f,
+                animationSpec = tween(durationMillis = 210),
+                label = "zone_transition_curtain"
+            )
+            if (curtainAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ObsidianBg.copy(alpha = curtainAlpha))
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = zoneTransition.phase == TransitionPhase.FADING_IN ||
+                    zoneTransition.phase == TransitionPhase.BANNER_HOLD,
+                enter = fadeIn(tween(240)) + slideInVertically { -it / 3 },
+                exit = fadeOut(tween(300)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 18.dp, start = 18.dp, end = 18.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = DeepSlateSurface.copy(alpha = 0.94f),
+                    border = BorderStroke(1.5.dp, SunlitGold),
+                    shadowElevation = 6.dp
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = zoneTransition.zone.displayName.uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SunlitGold,
+                            textAlign = TextAlign.Center
+                        )
+                        if (zoneTransition.subtitle.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = zoneTransition.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ParchmentText,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
             }
         }
 

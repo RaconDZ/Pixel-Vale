@@ -83,12 +83,11 @@ import com.example.data.VfxType
 import com.example.data.WeaponStyle
 import com.example.game.BattleOutcome
 import com.example.game.BattleState
+import com.example.game.EnemyBattleStance
 import com.example.game.PixelBattleStage.drawPixelBattleStage
 import com.example.game.TimingGrade
 import com.example.ui.AnimeBattleArt.drawAmbientAnimeMotes
 import com.example.ui.AnimeBattleArt.drawAnimeEnemy
-import com.example.ui.AnimeWorldArt.heroSpriteSheet
-import com.example.ui.AnimeWorldArt.heroVerticalSpriteSheet
 import com.example.ui.AnimeBattleArt.drawAnimeHero
 import com.example.ui.AnimeBattleArt.drawBattleVfx
 import com.example.ui.AnimeBattleArt.drawParryTelegraphRing
@@ -479,8 +478,10 @@ fun BattleScreen(
                     }
             ) {
                 val heroClassEnum = slot.heroClassEnum()
-                val heroBmp = AnimeWorldArt.rememberHeroSpriteSheet(heroClassEnum, slot.gender)
-                val verticalHeroBmp = AnimeWorldArt.rememberHeroVerticalSpriteSheet(heroClassEnum, slot.gender)
+                val heroBmp = AnimeWorldArt.rememberHeroSpriteSheet(slot.outfitStyle, slot.gender)
+                val verticalHeroBmp = AnimeWorldArt.rememberHeroVerticalSpriteSheet(slot.outfitStyle, slot.gender)
+                val enemyBmp0 = AnimeWorldArt.rememberEnemySprite(battle.enemy.kind, 0)
+                val enemyBmp1 = AnimeWorldArt.rememberEnemySprite(battle.enemy.kind, 1)
                 val classAuraColor = when (heroClassEnum) {
                     HeroClass.BLADE_VANGUARD -> SunlitGold
                     HeroClass.ARCANE_WEAVER -> MysticViolet
@@ -563,6 +564,14 @@ fun BattleScreen(
                         outfitStyle = slot.outfitStyle
                     )
 
+                    val enemyFrame = when {
+                        battle.isEnemyBroken -> 0
+                        battle.enemyStance == EnemyBattleStance.TELEGRAPH_CHARGE -> if ((idlePhase * 12f).toInt() % 2 == 0) 1 else 0
+                        idlePhase < 0.5f -> 0
+                        else -> 1
+                    }
+                    val activeEnemyBmp = if (enemyFrame == 0) enemyBmp0 else enemyBmp1
+
                     drawAnimeEnemy(
                         center = enemyCenter,
                         unitSize = enemyScale,
@@ -570,6 +579,7 @@ fun BattleScreen(
                         stance = battle.enemyStance,
                         isBroken = battle.isEnemyBroken,
                         idlePhase = idlePhase,
+                        enemyBitmap = activeEnemyBmp,
                         hitFlashAlpha = enemyFlash.value
                     )
 

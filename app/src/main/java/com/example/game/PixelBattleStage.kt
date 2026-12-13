@@ -17,11 +17,44 @@ object PixelBattleStage {
 
     fun DrawScope.drawPixelBattleStage(zone: MapZone, backdropBitmap: ImageBitmap?, timeSec: Float) {
         if (backdropBitmap != null) {
+            val dstW = size.width.coerceAtLeast(1f)
+            val dstH = size.height.coerceAtLeast(1f)
+            val srcW = backdropBitmap.width.toFloat().coerceAtLeast(1f)
+            val srcH = backdropBitmap.height.toFloat().coerceAtLeast(1f)
+            val dstAspect = dstW / dstH
+            val srcAspect = srcW / srcH
+
+            val cropW: Int
+            val cropH: Int
+            val cropX: Int
+            val cropY: Int
+            if (srcAspect > dstAspect) {
+                cropH = backdropBitmap.height
+                cropW = (srcH * dstAspect).roundToInt().coerceIn(1, backdropBitmap.width)
+                cropX = ((backdropBitmap.width - cropW) / 2).coerceAtLeast(0)
+                cropY = 0
+            } else {
+                cropW = backdropBitmap.width
+                cropH = (srcW / dstAspect).roundToInt().coerceIn(1, backdropBitmap.height)
+                cropX = 0
+                cropY = ((backdropBitmap.height - cropH) / 2).coerceAtLeast(0)
+            }
+
             drawImage(
                 image = backdropBitmap,
+                srcOffset = IntOffset(cropX, cropY),
+                srcSize = IntSize(cropW, cropH),
                 dstOffset = IntOffset.Zero,
-                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                dstSize = IntSize(dstW.roundToInt(), dstH.roundToInt()),
                 filterQuality = FilterQuality.Medium
+            )
+            // Subtle bottom ground depth scrim so hero & enemy silhouettes pop cleanly
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color.Transparent, Color(0x55090D16)),
+                    startY = dstH * 0.52f,
+                    endY = dstH
+                )
             )
             return
         }

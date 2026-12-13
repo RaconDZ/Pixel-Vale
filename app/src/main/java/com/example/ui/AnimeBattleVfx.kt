@@ -150,6 +150,7 @@ object AnimeBattleArt {
         stance: EnemyBattleStance,
         isBroken: Boolean,
         idlePhase: Float,
+        enemyBitmap: ImageBitmap? = null,
         alpha: Float = 1f,
         hitFlashAlpha: Float = 0f
     ) {
@@ -159,8 +160,8 @@ object AnimeBattleArt {
             idlePhase < 0.5f -> 0
             else -> 1
         }
-        val bmp = AnimePixelEnemies.enemySprite(kind, frame)
-        val drawSz = (unitSize * 1.35f).roundToInt().coerceAtLeast(1)
+        val bmp = enemyBitmap ?: AnimeWorldArt.enemySprite(null, kind, frame)
+        val drawSz = (unitSize * 1.46f).roundToInt().coerceAtLeast(1)
 
         val breatheY = if (!isBroken) sin(idlePhase * 2f * PI.toFloat()) * (drawSz * 0.028f) else 0f
         val chargeTremor = if (stance == EnemyBattleStance.TELEGRAPH_CHARGE) sin(idlePhase * 20f * PI.toFloat()) * (drawSz * 0.03f) else 0f
@@ -175,8 +176,8 @@ object AnimeBattleArt {
         if (alpha > 0.9f) {
             drawOval(
                 color = Color(0x660D0908),
-                topLeft = Offset(center.x - drawSz * 0.32f, center.y + drawSz * 0.38f),
-                size = Size(drawSz * 0.64f, drawSz * 0.16f)
+                topLeft = Offset(center.x - drawSz * 0.34f, center.y + drawSz * 0.36f),
+                size = Size(drawSz * 0.68f, drawSz * 0.16f)
             )
             if (stance == EnemyBattleStance.TELEGRAPH_CHARGE) {
                 val pulse = 0.30f + 0.30f * sin(idlePhase * 10f * PI.toFloat())
@@ -207,7 +208,7 @@ object AnimeBattleArt {
                 dstOffset = IntOffset(ox, oy),
                 dstSize = IntSize(drawSz, drawSz),
                 alpha = if (isBroken) alpha * 0.85f else alpha,
-                filterQuality = FilterQuality.None
+                filterQuality = FilterQuality.Medium
             )
             if (hitFlashAlpha > 0.05f) {
                 drawImage(
@@ -216,7 +217,7 @@ object AnimeBattleArt {
                     dstSize = IntSize(drawSz, drawSz),
                     alpha = hitFlashAlpha.coerceIn(0f, 0.92f),
                     colorFilter = ColorFilter.tint(Color.White),
-                    filterQuality = FilterQuality.None
+                    filterQuality = FilterQuality.Medium
                 )
             }
         }

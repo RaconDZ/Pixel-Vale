@@ -17,10 +17,8 @@ import androidx.compose.ui.unit.IntSize
 import com.example.R
 import com.example.data.Direction
 import com.example.data.EnemyKind
-import com.example.data.HeroClass
 import com.example.data.MapZone
 import com.example.data.SaveSlot
-import com.example.data.WeaponStyle
 import com.example.game.AnimePixelBuilder
 import com.example.game.AnimePixelEnemies
 import com.example.game.AnimePixelTiles
@@ -43,16 +41,45 @@ data class RunDustPuff(
     val birthSec: Float
 )
 
+private data class HeroVariantCellProfile(
+    val col: Int,
+    val row: Int,
+    val gender: String,
+    val hairStyle: HairStyleOption,
+    val hairColor: HairColorOption,
+    val eyeColor: EyeColorOption,
+    val faceFeature: FaceFeatureOption,
+    val outfitStyle: OutfitStyleOption
+)
+
 object AnimeWorldArt {
 
     private val mapBitmapCache = ConcurrentHashMap<MapZone, ImageBitmap>()
-    private val heroSpriteCache = ConcurrentHashMap<HeroClass, ImageBitmap>()
     private val heroSheetCache = ConcurrentHashMap<String, ImageBitmap>()
     private val heroVerticalSheetCache = ConcurrentHashMap<String, ImageBitmap>()
     private val npcSpriteCache = ConcurrentHashMap<NpcRole, ImageBitmap>()
+    private val enemySpriteCache = ConcurrentHashMap<String, ImageBitmap>()
     private val sampledDrawableCache = ConcurrentHashMap<String, ImageBitmap>()
     private val heroPortraitGridCache = ConcurrentHashMap<String, android.graphics.Bitmap>()
     private val heroPortraitCellCache = ConcurrentHashMap<String, ImageBitmap>()
+
+    private val heroVariantProfiles = listOf(
+        // Row 0: Elara, Kael, Lyra, Finn
+        HeroVariantCellProfile(0, 0, "Female", HairStyleOption.SPIKY_CREST, HairColorOption.CRIMSON_FLAME, EyeColorOption.AMBER_GOLD, FaceFeatureOption.WARRIOR_SCAR, OutfitStyleOption.KNIGHT_ARMOR),
+        HeroVariantCellProfile(1, 0, "Male", HairStyleOption.SPIKY_CREST, HairColorOption.RAVEN_BLACK, EyeColorOption.SAPPHIRE_BLUE, FaceFeatureOption.WARRIOR_SCAR, OutfitStyleOption.KNIGHT_ARMOR),
+        HeroVariantCellProfile(2, 0, "Female", HairStyleOption.LONG_BRAIDS, HairColorOption.CRIMSON_FLAME, EyeColorOption.EMERALD_GREEN, FaceFeatureOption.NONE, OutfitStyleOption.ROGUE_CLOAK),
+        HeroVariantCellProfile(3, 0, "Male", HairStyleOption.SHORT_CROP, HairColorOption.RAVEN_BLACK, EyeColorOption.AMBER_GOLD, FaceFeatureOption.BATTLE_MARK, OutfitStyleOption.ADVENTURER_TUNIC),
+        // Row 1: Ren, Maya, Zed, Anya
+        HeroVariantCellProfile(0, 1, "Male", HairStyleOption.FLOWING, HairColorOption.RAVEN_BLACK, EyeColorOption.AMETHYST_VIOLET, FaceFeatureOption.WARRIOR_SCAR, OutfitStyleOption.KNIGHT_ARMOR),
+        HeroVariantCellProfile(1, 1, "Female", HairStyleOption.SHORT_CROP, HairColorOption.SILVER_WHITE, EyeColorOption.AMBER_GOLD, FaceFeatureOption.WARRIOR_SCAR, OutfitStyleOption.KNIGHT_ARMOR),
+        HeroVariantCellProfile(2, 1, "Male", HairStyleOption.SPIKY_CREST, HairColorOption.SUNLIT_GOLD, EyeColorOption.RUBY_CRIMSON, FaceFeatureOption.WARRIOR_SCAR, OutfitStyleOption.ADVENTURER_TUNIC),
+        HeroVariantCellProfile(3, 1, "Female", HairStyleOption.LONG_BRAIDS, HairColorOption.SUNLIT_GOLD, EyeColorOption.SAPPHIRE_BLUE, FaceFeatureOption.NONE, OutfitStyleOption.ADVENTURER_TUNIC),
+        // Row 2: Thorne, Sora, Jax, Iris
+        HeroVariantCellProfile(0, 2, "Male", HairStyleOption.SHORT_CROP, HairColorOption.RAVEN_BLACK, EyeColorOption.AMBER_GOLD, FaceFeatureOption.WARRIOR_SCAR, OutfitStyleOption.ROGUE_CLOAK),
+        HeroVariantCellProfile(1, 2, "Male", HairStyleOption.SPIKY_CREST, HairColorOption.SILVER_WHITE, EyeColorOption.SAPPHIRE_BLUE, FaceFeatureOption.MYSTIC_WARPAINT, OutfitStyleOption.ARCHMAGE_ROBES),
+        HeroVariantCellProfile(2, 2, "Male", HairStyleOption.SHORT_CROP, HairColorOption.CRIMSON_FLAME, EyeColorOption.RUBY_CRIMSON, FaceFeatureOption.WARRIOR_SCAR, OutfitStyleOption.KNIGHT_ARMOR),
+        HeroVariantCellProfile(3, 2, "Female", HairStyleOption.FLOWING, HairColorOption.MYSTIC_VIOLET, EyeColorOption.AMETHYST_VIOLET, FaceFeatureOption.NONE, OutfitStyleOption.ARCHMAGE_ROBES)
+    )
 
     private fun decodeUnscaled(context: Context, resId: Int): ImageBitmap? = runCatching {
         val opts = BitmapFactory.Options().apply { inScaled = false }
@@ -96,59 +123,82 @@ object AnimeWorldArt {
     }
 
     private fun portraitGridCellIndex(
-        race: String,
+        gender: String,
+        hairStyle: String,
+        hairColor: String,
+        eyeColor: String,
+        faceFeature: String,
         outfitStyle: String
     ): Pair<Int, Int> {
-        val r = RaceOption.fromRaw(race)
-        val outfit = OutfitStyleOption.fromRaw(outfitStyle)
-        return when {
-            r == RaceOption.HUMAN && outfit == OutfitStyleOption.KNIGHT_ARMOR -> 2 to 1
-            r == RaceOption.HUMAN && outfit == OutfitStyleOption.ARCHMAGE_ROBES -> 1 to 1
-            r == RaceOption.HUMAN && outfit == OutfitStyleOption.ROGUE_CLOAK -> 0 to 1
-            r == RaceOption.HUMAN -> 0 to 0
-            r == RaceOption.ELF -> 1 to 0
-            r == RaceOption.ORC -> 2 to 0
-            r == RaceOption.DWARF -> 0 to 1
-            r == RaceOption.DEMON -> 1 to 1
-            else -> 0 to 0
+        val isFemale = gender.equals("Female", ignoreCase = true)
+        val styleOpt = HairStyleOption.fromRaw(hairStyle)
+        val colorOpt = HairColorOption.fromRaw(hairColor)
+        val eyeOpt = EyeColorOption.fromRaw(eyeColor)
+        val faceOpt = FaceFeatureOption.fromRaw(faceFeature)
+        val outfitOpt = OutfitStyleOption.fromRaw(outfitStyle)
+
+        val best = heroVariantProfiles.maxByOrNull { profile ->
+            var score = 0
+            val profileIsFemale = profile.gender.equals("Female", ignoreCase = true)
+            if (profileIsFemale == isFemale) {
+                score += 20
+            } else if (profile.col == 1 && profile.row == 2 && outfitOpt == OutfitStyleOption.ARCHMAGE_ROBES && colorOpt == HairColorOption.SILVER_WHITE) {
+                // Sora works well for silver/white-haired archmages of either gender
+                score += 12
+            }
+            if (profile.hairStyle == styleOpt) score += 10
+            if (profile.hairColor == colorOpt) score += 9
+            if (profile.outfitStyle == outfitOpt) score += 6
+            if (profile.eyeColor == eyeOpt) score += 3
+            if (profile.faceFeature == faceOpt) score += 2
+            score
         }
+        return (best?.col ?: 0) to (best?.row ?: 0)
     }
 
     fun decodeHeroRacePortraitCell(
         context: Context,
         gender: String,
         race: String,
-        outfitStyle: String
+        hairStyle: String = "Flowing",
+        hairColor: String = "Raven Black",
+        eyeColor: String = "Emerald Green",
+        faceFeature: String = "None",
+        outfitStyle: String = "Adventurer Tunic"
     ): ImageBitmap? {
-        val isFemale = gender.equals("Female", ignoreCase = true)
-        val (col, row) = portraitGridCellIndex(race, outfitStyle)
-        val cellKey = "${if (isFemale) "f" else "m"}_${col}_$row"
+        val (col, row) = portraitGridCellIndex(
+            gender = gender,
+            hairStyle = hairStyle,
+            hairColor = hairColor,
+            eyeColor = eyeColor,
+            faceFeature = faceFeature,
+            outfitStyle = outfitStyle
+        )
+        val cellKey = "v2_${col}_$row"
         heroPortraitCellCache[cellKey]?.let { return it }
 
         return runCatching {
-            val gridKey = if (isFemale) "f" else "m"
-            val gridResId = if (isFemale) {
-                R.drawable.img_portraits_female_races_1796593604212
-            } else {
-                R.drawable.img_portraits_male_races_1796593601543
-            }
+            val gridKey = "hero_variants_grid"
             val gridBmp = heroPortraitGridCache[gridKey] ?: run {
                 val opts = BitmapFactory.Options().apply { inScaled = false }
-                BitmapFactory.decodeResource(context.resources, gridResId, opts)?.also {
-                    heroPortraitGridCache[gridKey] = it
-                }
+                BitmapFactory.decodeResource(
+                    context.resources,
+                    R.drawable.img_hero_variants_grid_1796595359495,
+                    opts
+                )?.also { heroPortraitGridCache[gridKey] = it }
             } ?: return null
 
-            val cellW = gridBmp.width / 3f
-            val cellH = gridBmp.height / 2f
-            // Trim outer framing border slightly more on male card grid so zero box edges show
-            val insetX = if (isFemale) cellW * 0.015f else cellW * 0.055f
-            val insetY = if (isFemale) cellH * 0.015f else cellH * 0.048f
+            val cellW = gridBmp.width / 4f
+            val cellH = gridBmp.height / 3f
+            // Crop cleanly inside borders & strictly above the bottom character name caption (~26% bottom)
+            val insetX = cellW * 0.068f
+            val topInsetY = cellH * 0.042f
+            val cropHeight = cellH * 0.675f
 
             val x = (col * cellW + insetX).roundToInt().coerceIn(0, gridBmp.width - 2)
-            val y = (row * cellH + insetY).roundToInt().coerceIn(0, gridBmp.height - 2)
+            val y = (row * cellH + topInsetY).roundToInt().coerceIn(0, gridBmp.height - 2)
             val w = (cellW - insetX * 2f).roundToInt().coerceIn(1, gridBmp.width - x)
-            val h = (cellH - insetY * 2f).roundToInt().coerceIn(1, gridBmp.height - y)
+            val h = cropHeight.roundToInt().coerceIn(1, gridBmp.height - y)
 
             android.graphics.Bitmap.createBitmap(gridBmp, x, y, w, h)
                 .asImageBitmap()
@@ -160,17 +210,36 @@ object AnimeWorldArt {
     fun rememberHeroRacePortrait(
         gender: String,
         race: String,
-        outfitStyle: String
+        hairStyle: String = "Flowing",
+        hairColor: String = "Raven Black",
+        eyeColor: String = "Emerald Green",
+        faceFeature: String = "None",
+        outfitStyle: String = "Adventurer Tunic"
     ): ImageBitmap? {
         val context = androidx.compose.ui.platform.LocalContext.current
-        val isFemale = gender.equals("Female", ignoreCase = true)
-        val (col, row) = portraitGridCellIndex(race, outfitStyle)
-        val cellKey = "${if (isFemale) "f" else "m"}_${col}_$row"
+        val (col, row) = portraitGridCellIndex(
+            gender = gender,
+            hairStyle = hairStyle,
+            hairColor = hairColor,
+            eyeColor = eyeColor,
+            faceFeature = faceFeature,
+            outfitStyle = outfitStyle
+        )
+        val cellKey = "v2_${col}_$row"
         val cached = heroPortraitCellCache[cellKey]
         val state = androidx.compose.runtime.produceState(initialValue = cached, cellKey) {
             if (value == null || heroPortraitCellCache[cellKey] != value) {
                 value = heroPortraitCellCache[cellKey] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    decodeHeroRacePortraitCell(context, gender, race, outfitStyle)
+                    decodeHeroRacePortraitCell(
+                        context = context,
+                        gender = gender,
+                        race = race,
+                        hairStyle = hairStyle,
+                        hairColor = hairColor,
+                        eyeColor = eyeColor,
+                        faceFeature = faceFeature,
+                        outfitStyle = outfitStyle
+                    )
                 }
             }
         }
@@ -191,16 +260,22 @@ object AnimeWorldArt {
         return state.value
     }
 
+    private fun outfitSheetKeyPrefix(outfitStyle: String): String = when (OutfitStyleOption.fromRaw(outfitStyle)) {
+        OutfitStyleOption.KNIGHT_ARMOR -> "KNIGHT"
+        OutfitStyleOption.ARCHMAGE_ROBES -> "ARCHMAGE"
+        OutfitStyleOption.ROGUE_CLOAK, OutfitStyleOption.ADVENTURER_TUNIC -> "ADVENTURER"
+    }
+
     @androidx.compose.runtime.Composable
-    fun rememberHeroSpriteSheet(heroClass: HeroClass, gender: String): ImageBitmap? {
+    fun rememberHeroSpriteSheet(outfitStyle: String, gender: String): ImageBitmap? {
         val context = androidx.compose.ui.platform.LocalContext.current
         val isFemale = gender.equals("Female", ignoreCase = true)
-        val key = "${heroClass.name}_${if (isFemale) "f" else "m"}"
+        val key = "${outfitSheetKeyPrefix(outfitStyle)}_${if (isFemale) "f" else "m"}"
         val cached = heroSheetCache[key]
         val state = androidx.compose.runtime.produceState(initialValue = cached, key) {
             if (value == null || heroSheetCache[key] != value) {
                 value = heroSheetCache[key] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    heroSpriteSheet(context, heroClass, gender)
+                    heroSpriteSheet(context, outfitStyle, gender)
                 }
             }
         }
@@ -208,15 +283,15 @@ object AnimeWorldArt {
     }
 
     @androidx.compose.runtime.Composable
-    fun rememberHeroVerticalSpriteSheet(heroClass: HeroClass, gender: String): ImageBitmap? {
+    fun rememberHeroVerticalSpriteSheet(outfitStyle: String, gender: String): ImageBitmap? {
         val context = androidx.compose.ui.platform.LocalContext.current
         val isFemale = gender.equals("Female", ignoreCase = true)
-        val key = "${heroClass.name}_${if (isFemale) "f" else "m"}"
+        val key = "${outfitSheetKeyPrefix(outfitStyle)}_${if (isFemale) "f" else "m"}"
         val cached = heroVerticalSheetCache[key]
         val state = androidx.compose.runtime.produceState(initialValue = cached, key) {
             if (value == null || heroVerticalSheetCache[key] != value) {
                 value = heroVerticalSheetCache[key] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    heroVerticalSpriteSheet(context, heroClass, gender)
+                    heroVerticalSpriteSheet(context, outfitStyle, gender)
                 }
             }
         }
@@ -239,6 +314,78 @@ object AnimeWorldArt {
         return state.value
     }
 
+    private fun enemySpriteResId(kind: EnemyKind, frame: Int): Int {
+        val f = ((frame % 2) + 2) % 2
+        return when (kind) {
+            EnemyKind.MOSS_SLIME -> if (f == 0) R.drawable.sprite_enemy_slime_0 else R.drawable.sprite_enemy_slime_1
+            EnemyKind.GOBLIN_RAIDER -> if (f == 0) R.drawable.sprite_enemy_goblin_0 else R.drawable.sprite_enemy_goblin_1
+            EnemyKind.THORN_TREANT -> if (f == 0) R.drawable.sprite_enemy_treant_0 else R.drawable.sprite_enemy_treant_1
+            EnemyKind.CRYPT_SKELETON -> if (f == 0) R.drawable.sprite_enemy_skeleton_0 else R.drawable.sprite_enemy_skeleton_1
+            EnemyKind.SHADOW_WISP -> if (f == 0) R.drawable.sprite_enemy_wisp_0 else R.drawable.sprite_enemy_wisp_1
+            EnemyKind.OBSIDIAN_GOLEM -> if (f == 0) R.drawable.sprite_enemy_golem_0 else R.drawable.sprite_enemy_golem_1
+            EnemyKind.DREAD_MALAKOR -> if (f == 0) R.drawable.sprite_enemy_malakor_0 else R.drawable.sprite_enemy_malakor_1
+        }
+    }
+
+    fun enemySprite(context: Context?, kind: EnemyKind, frame: Int): ImageBitmap {
+        val f = ((frame % 2) + 2) % 2
+        val key = "${kind.name}_$f"
+        enemySpriteCache[key]?.let { return it }
+        if (context != null) {
+            decodeUnscaled(context, enemySpriteResId(kind, f))?.let {
+                enemySpriteCache[key] = it
+                return it
+            }
+        }
+        return AnimePixelEnemies.enemySprite(kind, f)
+    }
+
+    @androidx.compose.runtime.Composable
+    fun rememberEnemySprite(kind: EnemyKind, frame: Int): ImageBitmap {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val f = ((frame % 2) + 2) % 2
+        val key = "${kind.name}_$f"
+        val cached = enemySpriteCache[key]
+        val state = androidx.compose.runtime.produceState(
+            initialValue = cached ?: AnimePixelEnemies.enemySprite(kind, f),
+            key
+        ) {
+            value = enemySpriteCache[key] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                enemySprite(context, kind, f)
+            }
+        }
+        return state.value
+    }
+
+    @androidx.compose.runtime.Composable
+    fun rememberAllEnemySprites(): Map<String, ImageBitmap> {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val initial = androidx.compose.runtime.remember {
+            buildMap {
+                EnemyKind.entries.forEach { kind ->
+                    for (f in 0..1) {
+                        val key = "${kind.name}_$f"
+                        enemySpriteCache[key]?.let { put(key, it) }
+                    }
+                }
+            }
+        }
+        val state = androidx.compose.runtime.produceState(initialValue = initial) {
+            if (value.size < EnemyKind.entries.size * 2) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    buildMap {
+                        EnemyKind.entries.forEach { kind ->
+                            for (f in 0..1) {
+                                put("${kind.name}_$f", enemySprite(context, kind, f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return state.value
+    }
+
     suspend fun prewarmStartupAssets(context: Context) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             PixelCrestArt.fenrirDzCrestBitmap()
@@ -249,73 +396,68 @@ object AnimeWorldArt {
             decodeSampledDrawable(context, R.drawable.img_class_spellblade_1796373268791, 200)
             decodeSampledDrawable(context, R.drawable.img_class_vanguard_1796373266346, 200)
             decodeSampledDrawable(context, R.drawable.img_class_weaver_1796373267690, 200)
-            decodeHeroRacePortraitCell(context, "Male", "Human", "Adventurer Tunic")
-            decodeHeroRacePortraitCell(context, "Female", "Human", "Adventurer Tunic")
-            heroSpriteSheet(context, HeroClass.SPELLBLADE, "Male")
-            heroVerticalSpriteSheet(context, HeroClass.SPELLBLADE, "Male")
+            decodeHeroRacePortraitCell(context, "Male", "Human", "Flowing", "Raven Black", "Emerald Green", "None", "Adventurer Tunic")
+            decodeHeroRacePortraitCell(context, "Female", "Human", "Flowing", "Emerald Green", "Emerald Green", "None", "Adventurer Tunic")
+            heroSpriteSheet(context, "Adventurer Tunic", "Male")
+            heroVerticalSpriteSheet(context, "Adventurer Tunic", "Male")
             zoneMapBitmap(context, MapZone.HERO_COTTAGE)
             zoneMapBitmap(context, MapZone.OAKHAVEN_VILLAGE)
             zoneMapBitmap(context, MapZone.BLACKSMITH_INTERIOR)
             zoneMapBitmap(context, MapZone.INN_INTERIOR)
             zoneMapBitmap(context, MapZone.WHISPERING_WOODS)
             NpcRole.entries.forEach { npcChibiSprite(context, it) }
+            EnemyKind.entries.forEach { kind ->
+                enemySprite(context, kind, 0)
+                enemySprite(context, kind, 1)
+            }
         }
     }
 
     fun zoneMapBitmap(context: Context, zone: MapZone): ImageBitmap? {
         return mapBitmapCache[zone] ?: run {
             val resId = when (zone) {
-                MapZone.HERO_COTTAGE -> R.drawable.img_interior_hero_cottage_1796593624437
+                MapZone.HERO_COTTAGE -> R.drawable.img_interior_hero_cottage_1797198440672
                 MapZone.OAKHAVEN_VILLAGE -> R.drawable.img_map_oakhaven_vale_1796591738922
-                MapZone.BLACKSMITH_INTERIOR -> R.drawable.img_interior_blacksmith_forge_1796593624714
-                MapZone.INN_INTERIOR -> R.drawable.img_interior_village_inn_1796593626423
-                MapZone.WHISPERING_WOODS -> R.drawable.img_map_whispering_woods_clean_1796593603897
+                MapZone.BLACKSMITH_INTERIOR -> R.drawable.img_interior_blacksmith_clean_1797198459197
+                MapZone.INN_INTERIOR -> R.drawable.img_interior_village_inn_1797198444650
+                MapZone.WHISPERING_WOODS -> R.drawable.img_map_woods_1796479328596
                 MapZone.OBSIDIAN_CRYPT -> R.drawable.img_map_obsidian_crypt_1796591740114
             }
             decodeUnscaled(context, resId)?.also { mapBitmapCache[zone] = it }
         }
     }
 
-    fun heroSpriteSheet(context: Context, heroClass: HeroClass, gender: String): ImageBitmap? {
+    fun heroSpriteSheet(context: Context, outfitStyle: String, gender: String): ImageBitmap? {
         val isFemale = gender.equals("Female", ignoreCase = true)
-        val key = "${heroClass.name}_${if (isFemale) "f" else "m"}"
+        val outfitPrefix = outfitSheetKeyPrefix(outfitStyle)
+        val key = "${outfitPrefix}_${if (isFemale) "f" else "m"}"
         return heroSheetCache[key] ?: run {
-            val resId = when (heroClass) {
-                HeroClass.BLADE_VANGUARD ->
+            val resId = when (OutfitStyleOption.fromRaw(outfitStyle)) {
+                OutfitStyleOption.KNIGHT_ARMOR ->
                     if (isFemale) R.drawable.img_sheet_vanguard_female else R.drawable.img_sheet_vanguard_male
-                HeroClass.ARCANE_WEAVER ->
+                OutfitStyleOption.ARCHMAGE_ROBES ->
                     if (isFemale) R.drawable.img_sheet_weaver_female else R.drawable.img_sheet_weaver_male
-                HeroClass.SPELLBLADE ->
+                OutfitStyleOption.ADVENTURER_TUNIC, OutfitStyleOption.ROGUE_CLOAK ->
                     if (isFemale) R.drawable.img_sheet_spellblade_female else R.drawable.img_sheet_spellblade_male
             }
             decodeUnscaled(context, resId)?.also { heroSheetCache[key] = it }
         }
     }
 
-    fun heroVerticalSpriteSheet(context: Context, heroClass: HeroClass, gender: String): ImageBitmap? {
+    fun heroVerticalSpriteSheet(context: Context, outfitStyle: String, gender: String): ImageBitmap? {
         val isFemale = gender.equals("Female", ignoreCase = true)
-        val key = "${heroClass.name}_${if (isFemale) "f" else "m"}"
+        val outfitPrefix = outfitSheetKeyPrefix(outfitStyle)
+        val key = "${outfitPrefix}_${if (isFemale) "f" else "m"}"
         return heroVerticalSheetCache[key] ?: run {
-            val resId = when (heroClass) {
-                HeroClass.BLADE_VANGUARD ->
+            val resId = when (OutfitStyleOption.fromRaw(outfitStyle)) {
+                OutfitStyleOption.KNIGHT_ARMOR ->
                     if (isFemale) R.drawable.img_vsheet_vanguard_female else R.drawable.img_vsheet_vanguard_male
-                HeroClass.ARCANE_WEAVER ->
+                OutfitStyleOption.ARCHMAGE_ROBES ->
                     if (isFemale) R.drawable.img_vsheet_weaver_female else R.drawable.img_vsheet_weaver_male
-                HeroClass.SPELLBLADE ->
+                OutfitStyleOption.ADVENTURER_TUNIC, OutfitStyleOption.ROGUE_CLOAK ->
                     if (isFemale) R.drawable.img_vsheet_spellblade_female else R.drawable.img_vsheet_spellblade_male
             }
             decodeUnscaled(context, resId)?.also { heroVerticalSheetCache[key] = it }
-        }
-    }
-
-    fun heroChibiSprite(context: Context, heroClass: HeroClass): ImageBitmap? {
-        return heroSpriteCache[heroClass] ?: run {
-            val resId = when (heroClass) {
-                HeroClass.BLADE_VANGUARD -> R.drawable.sprite_hero_vanguard
-                HeroClass.ARCANE_WEAVER -> R.drawable.sprite_hero_weaver
-                HeroClass.SPELLBLADE -> R.drawable.sprite_hero_spellblade
-            }
-            decodeUnscaled(context, resId)?.also { heroSpriteCache[heroClass] = it }
         }
     }
 
@@ -581,18 +723,24 @@ object AnimeWorldArt {
         }
     }
 
-    fun DrawScope.drawOverworldBoss(topLeft: Offset, tilePx: Float, kind: EnemyKind, timeSec: Float) {
+    fun DrawScope.drawOverworldBoss(
+        topLeft: Offset,
+        tilePx: Float,
+        kind: EnemyKind,
+        timeSec: Float,
+        enemySprites: Map<String, ImageBitmap> = emptyMap()
+    ) {
         val frame = (timeSec * 2.6f).toInt() % 2
-        val bmp = AnimePixelEnemies.enemySprite(kind, frame)
+        val bmp = enemySprites["${kind.name}_$frame"] ?: enemySprite(null, kind, frame)
         drawSoftShadow(topLeft, tilePx, 0.92f)
-        val spriteSize = (tilePx * 1.56f).roundToInt().coerceAtLeast(1)
+        val spriteSize = (tilePx * 1.62f).roundToInt().coerceAtLeast(1)
         val ox = (topLeft.x + (tilePx - spriteSize) * 0.5f).roundToInt()
         val oy = (topLeft.y + tilePx * 0.86f - spriteSize).roundToInt()
         drawImage(
             image = bmp,
             dstOffset = IntOffset(ox, oy),
             dstSize = IntSize(spriteSize, spriteSize),
-            filterQuality = FilterQuality.None
+            filterQuality = FilterQuality.Medium
         )
     }
 
@@ -601,20 +749,21 @@ object AnimeWorldArt {
         tilePx: Float,
         kind: EnemyKind,
         isAlerted: Boolean,
-        timeSec: Float
+        timeSec: Float,
+        enemySprites: Map<String, ImageBitmap> = emptyMap()
     ) {
         val frame = (timeSec * 3.1f).toInt() % 2
-        val bmp = AnimePixelEnemies.enemySprite(kind, frame)
+        val bmp = enemySprites["${kind.name}_$frame"] ?: enemySprite(null, kind, frame)
         val hop = abs(sin(timeSec * 4.2f)) * (tilePx * 0.05f)
         drawSoftShadow(topLeft, tilePx, 0.66f)
-        val spriteSize = (tilePx * 1.12f).roundToInt().coerceAtLeast(1)
+        val spriteSize = (tilePx * 1.18f).roundToInt().coerceAtLeast(1)
         val ox = (topLeft.x + (tilePx - spriteSize) * 0.5f).roundToInt()
         val oy = (topLeft.y + tilePx * 0.86f - spriteSize - hop).roundToInt()
         drawImage(
             image = bmp,
             dstOffset = IntOffset(ox, oy),
             dstSize = IntSize(spriteSize, spriteSize),
-            filterQuality = FilterQuality.None
+            filterQuality = FilterQuality.Medium
         )
 
         if (isAlerted) {
